@@ -166,6 +166,95 @@ router.get('/tips/:streamId', optionalAuth, async (req, res) => {
   }
 });
 
+// ─── Workspace revenue summary ───────────────────────────────────────────────
+// GET /payments/workspace/:slug/revenue
+router.get('/workspace/:slug/revenue', authenticateToken, async (req: AuthRequest, res) => {
+  try {
+    const workspace = await prisma.workspace.findUnique({
+      where: { slug: req.params.slug },
+      include: { streams: { select: { id: true } } },
+    });
+    if (!workspace) return res.status(404).json({ error: 'Workspace not found' });
+
+    const streamIds = workspace.streams.map((s) => s.id);
+
+    // All-time totals
+    const totals = await prisma.tip.aggregate({
+      where: { streamId: { in: streamIds } },
+      _sum: { amount: true },
+      _count: { id: true },
+    });
+
+    // Last 30 days
+    const since30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const last30 = await prisma.tip.aggregate({
+      where: { streamId: { in: streamIds }, createdAt: { gte: since30 } },
+      _sum: { amount: true },
+      _count: { id: true },
+    });
+
+    // Top supporters (all-time)
+    const topSupporters = await prisma.tip.groupBy({
+      by: ['username', 'fromUserId'],
+      where: { streamId: { in: streamIds } },
+      _sum: { amount: true },
+      orderBy: { _sum: { amount: 'desc' } },
+      take: 10,
+    });
+
+    // Recent 20 tips
+    const recentTips = await prisma.tip.findMany({
+      where: { streamId: { in: streamIds } },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+      select: {
+        id: true, username: true, amount: true, message: true, createdAt: true,
+        stream: { select: { id: true, title: true } },
+        fromUser: { select: { id: true, username: true, avatar: true } },
+      },
+    });
+
+    // Revenue by stream (top 10)
+    const byStream = await prisma.tip.groupBy({
+      by: ['streamId'],
+      where: { streamId: { in: streamIds } },
+      _sum: { amount: true },
+      _count: { id: true },
+      orderBy: { _sum: { amount: 'desc' } },
+      take: 10,
+    });
+
+    // Enrich stream names
+    const streamMap = Object.fromEntries(
+      (await prisma.stream.findMany({
+        where: { id: { in: byStream.map((b) => b.streamId!).filter(Boolean) } },
+        select: { id: true, title: true },
+      })).map((s) => [s.id, s.title])
+    );
+
+    res.json({
+      allTime:  { total: totals._sum.amount ?? 0, count: totals._count.id },
+      last30d:  { total: last30._sum.amount ?? 0, count: last30._count.id },
+      topSupporters: topSupporters.map((r, i) => ({
+        rank: i + 1,
+        username: r.username,
+        userId: r.fromUserId,
+        total: r._sum.amount ?? 0,
+      })),
+      recentTips,
+      byStream: byStream.map((b) => ({
+        streamId: b.streamId,
+        title: b.streamId ? (streamMap[b.streamId] ?? 'Unknown') : '—',
+        total: b._sum.amount ?? 0,
+        count: b._count.id,
+      })),
+    });
+  } catch (error) {
+    logger.error('Workspace revenue error:', error);
+    res.status(500).json({ error: 'Failed to get revenue data' });
+  }
+});
+
 // ─── Stripe Webhook ───────────────────────────────────────────────────────────
 
 router.post(

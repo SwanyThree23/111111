@@ -21,6 +21,7 @@ import WorkspaceOverview from './pages/workspace/WorkspaceOverview';
 import LiveControlRoom from './pages/workspace/LiveControlRoom';
 import TeamPage from './pages/workspace/TeamPage';
 import WorkspaceSettings from './pages/workspace/WorkspaceSettings';
+import MonetizationPage from './pages/workspace/MonetizationPage';
 
 function OnboardingGuard({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
@@ -123,6 +124,7 @@ function App() {
         <Route path="content"      element={<StreamManager />} />
         <Route path="analytics"    element={<Analytics />} />
         <Route path="team"         element={<TeamPage />} />
+        <Route path="monetization" element={<MonetizationPage />} />
         <Route path="settings"     element={<WorkspaceSettings />} />
         <Route index element={<Navigate to="overview" replace />} />
       </Route>
