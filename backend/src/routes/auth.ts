@@ -31,6 +31,17 @@ router.post('/register', async (req: Request, res: Response): Promise<void> => {
       data: { email, username, passwordHash, firstName, lastName },
     });
 
+    // Bootstrap personal workspace for every new user
+    const slug = username.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+    try {
+      const ws = await prisma.workspace.create({ data: { name: username, slug } });
+      await prisma.workspaceMember.create({
+        data: { workspaceId: ws.id, userId: user.id, role: 'owner', acceptedAt: new Date() },
+      });
+    } catch {
+      // slug collision (very rare) — skip, user can create workspace manually
+    }
+
     const token = jwt.sign(
       { id: user.id, email: user.email, username: user.username, role: user.role },
       JWT_SECRET,

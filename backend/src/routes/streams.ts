@@ -141,8 +141,21 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Pro
       category:             z.string().optional(),
       paywallEnabled:       z.boolean().optional(),
       paywallPreviewSeconds: z.number().int().min(0).optional(),
+      workspaceSlug:        z.string().optional(),
     });
     const body = schema.parse(req.body);
+
+    // Resolve workspaceId from slug (verify membership)
+    let workspaceId: string | undefined;
+    if (body.workspaceSlug) {
+      const ws = await prisma.workspace.findUnique({ where: { slug: body.workspaceSlug } });
+      if (ws) {
+        const member = await prisma.workspaceMember.findFirst({
+          where: { workspaceId: ws.id, userId: req.user!.id },
+        });
+        if (member) workspaceId = ws.id;
+      }
+    }
 
     const streamKey = crypto.randomBytes(16).toString('hex');
     const stream = await prisma.stream.create({
@@ -157,6 +170,7 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Pro
         category:              body.category,
         paywallEnabled:        body.paywallEnabled ?? false,
         paywallPreviewSeconds: body.paywallPreviewSeconds ?? 300,
+        ...(workspaceId && { workspaceId }),
       },
     });
     res.status(201).json({ stream });

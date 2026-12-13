@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Video, Users, DollarSign, Zap, ChevronRight, Check, ExternalLink, Radio } from 'lucide-react';
 import api from '@/utils/api';
+import { useAuth } from '@/utils/auth';
 import toast from 'react-hot-toast';
 
 const STEPS = [
@@ -43,15 +44,24 @@ export default function Onboarding() {
   const [connecting, setConnecting] = useState(false);
   const [connected, setConnected] = useState(false);
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const current = STEPS[step];
   const isLast = step === STEPS.length - 1;
 
-  const next = () => {
+  const next = async () => {
     if (isLast) {
       localStorage.setItem('onboardingComplete', 'true');
-      navigate('/dashboard');
       toast.success('Setup complete! Welcome to SeeWhy LIVE.');
+      // Redirect to personal workspace if it exists
+      try {
+        const { data } = await api.get('/workspaces/mine');
+        if (data?.length > 0) {
+          navigate(`/dashboard/${data[0].slug}/overview`);
+          return;
+        }
+      } catch {}
+      navigate('/dashboard');
     } else {
       setStep((s) => s + 1);
     }

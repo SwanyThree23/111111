@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Mic, MicOff, Video, VideoOff, MonitorUp, Settings2,
   Play, Square, Radio, Camera, AlertCircle, CheckCircle,
@@ -49,7 +49,18 @@ function fmtDuration(s: number): string {
 // ── Component ──────────────────────────────────────────────────
 export default function GoLive() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
+
+  // Detect which workspace launched this GoLive (via ?workspace=slug or referrer path)
+  const workspaceSlug = (() => {
+    const params = new URLSearchParams(location.search);
+    const qs = params.get('workspace');
+    if (qs) return qs;
+    const ref = document.referrer || '';
+    const m = ref.match(/\/dashboard\/([^/]+)/);
+    return m ? m[1] : null;
+  })();
   const videoRef = useRef<HTMLVideoElement>(null);
 
   // ── Media state ──────────────────────────────────────────────
@@ -195,6 +206,7 @@ export default function GoLive() {
         isPublic,
         category: category || undefined,
         tags: tags.split(',').map((t) => t.trim()).filter(Boolean),
+        ...(workspaceSlug && { workspaceSlug }),
       });
       const sid = res.data.stream?.id;
       if (sid) {

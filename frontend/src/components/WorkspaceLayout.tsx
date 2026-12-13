@@ -78,7 +78,8 @@ function WorkspaceLayoutInner() {
             {isConnected ? <Wifi className="w-4 h-4 text-green-500" /> : <WifiOff className="w-4 h-4 text-red-500/60" />}
           </div>
         </header>
-        <MobileDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} />
+        <MobileDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)}
+          workspaceSlug={workspaceSlug} workspaceName={workspace?.name} />
         <main className="pt-14 pb-16 px-4 min-h-screen"><Outlet /></main>
         <BottomTabBar />
       </div>
@@ -142,7 +143,7 @@ function WorkspaceLayoutInner() {
           )}
           <RoleGate action="stream.create">
             <button
-              onClick={() => navigate('/go-live')}
+              onClick={() => navigate(`/go-live?workspace=${workspaceSlug}`)}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl bg-burgundy hover:bg-burgundy-dark
                          transition text-white font-semibold text-sm ${collapsed ? 'justify-center' : ''}`}
             >
