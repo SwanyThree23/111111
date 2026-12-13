@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../server';
 import { authenticateToken, optionalAuth, AuthRequest } from '../middleware/auth';
 import { streamManager } from '../services/stream-manager';
+import { startYouTubeChat, stopYouTubeChat } from '../services/chat-poller';
 import { logger } from '../config/logger';
 
 const router = Router();
@@ -276,6 +277,10 @@ router.post('/:id/start', authenticateToken, async (req: AuthRequest, res: Respo
     if (!stream) { res.status(404).json({ error: 'Stream not found' }); return; }
 
     await streamManager.startStream(req.params.id);
+    // Start YouTube Live Chat polling if the host has configured a channel
+    if (stream.youtubeHandle) {
+      startYouTubeChat(req.params.id, stream.youtubeHandle).catch(() => {});
+    }
     res.json({ message: 'Stream started' });
   } catch (err: any) {
     logger.error('Start stream error:', err);
@@ -292,6 +297,7 @@ router.post('/:id/stop', authenticateToken, async (req: AuthRequest, res: Respon
     if (!stream) { res.status(404).json({ error: 'Stream not found' }); return; }
 
     await streamManager.stopStream(req.params.id);
+    stopYouTubeChat(req.params.id);
     res.json({ message: 'Stream stopped' });
   } catch (err: any) {
     logger.error('Stop stream error:', err);

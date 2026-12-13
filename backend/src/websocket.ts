@@ -131,6 +131,21 @@ export function setupWebSocket(wss: WebSocketServer): void {
             }
             break;
 
+          // ── Watch Party sync (host → all stream subscribers) ──
+          case 'watch_sync':
+            // Host broadcasts YouTube slot state; relay to all stream viewers
+            if (msg.streamId) {
+              broadcast(msg.streamId, {
+                type:      'watch_sync',
+                slotId:    msg.slotId,
+                videoId:   msg.videoId,
+                isPlaying: msg.isPlaying,
+                currentTime: msg.currentTime,
+                ts:        Date.now(),
+              });
+            }
+            break;
+
           // ── Stage queue realtime push ──────────────────────────
           case 'stage_request':
             // Guest notifies host of a new stage request
