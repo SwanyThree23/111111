@@ -87,6 +87,7 @@ model User {
   notifications    Notification[]
   workspaces       WorkspaceMember[]
   auditLogs        AuditLog[]
+  stageRequests    StageRequest[]
 }
 
 model Follow {
@@ -137,6 +138,7 @@ model Stream {
   stats                StreamStats[]
   vdoRoom              VdoRoom?
   chatMessages         ChatMessage[]
+  stageRequests        StageRequest[]
   tips                 Tip[]
 }
 
@@ -174,6 +176,26 @@ model VdoParticipant {
   joinedAt DateTime  @default(now())
   leftAt   DateTime?
   room     VdoRoom   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+}
+
+enum StageRequestStatus {
+  pending
+  approved
+  rejected
+  left
+}
+
+model StageRequest {
+  id          String              @id @default(cuid())
+  streamId    String
+  userId      String?
+  guestName   String
+  status      StageRequestStatus  @default(pending)
+  slotId      String?
+  requestedAt DateTime            @default(now())
+  resolvedAt  DateTime?
+  stream      Stream              @relation(fields: [streamId], references: [id], onDelete: Cascade)
+  user        User?               @relation(fields: [userId],   references: [id], onDelete: SetNull)
 }
 
 model ChatMessage {

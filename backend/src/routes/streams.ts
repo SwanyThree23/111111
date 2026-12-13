@@ -92,6 +92,32 @@ router.delete('/api-keys/:keyId', authenticateToken, async (req: AuthRequest, re
   }
 });
 
+// GET /api/streams/my-key  — returns the authenticated user's most recent stream key + WHEP URL
+router.get('/my-key', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const stream = await prisma.stream.findFirst({
+      where: { userId: req.user!.id },
+      orderBy: { createdAt: 'desc' },
+      select: { streamKey: true },
+    });
+
+    if (!stream) {
+      // No stream yet — generate a placeholder key so OBS can be configured
+      const placeholderKey = 'sk_' + req.user!.id.slice(-8) + '_' + Math.random().toString(36).slice(2, 10).toUpperCase();
+      res.json({ streamKey: placeholderKey, whepUrl: `https://live.seewhy.live/whep/${placeholderKey}` });
+      return;
+    }
+
+    res.json({
+      streamKey: stream.streamKey,
+      whepUrl: `https://live.seewhy.live/whep/${stream.streamKey}`,
+    });
+  } catch (err) {
+    logger.error('Get stream key error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 // GET /api/streams/:id  — owners always see it; non-owners see public streams only
 router.get('/:id', optionalAuth, async (req: AuthRequest, res: Response): Promise<void> => {
   try {

@@ -9,6 +9,7 @@ import aiRoutes from './ai';
 import livekitRoutes from './livekit';
 import paymentsRoutes from './payments';
 import watchPartyRoutes from './watchparty';
+import stageRoutes from './stage';
 import { logger } from '../config/logger';
 
 export function setupRoutes(app: Express): void {
@@ -24,6 +25,7 @@ export function setupRoutes(app: Express): void {
   app.use('/api/livekit', livekitRoutes);
   app.use('/api/payments', paymentsRoutes);
   app.use('/api/watch-party', watchPartyRoutes);
+  app.use('/api/stage', stageRoutes);
 
   // 404 handler
   app.use('/api/*', (req, res) => {

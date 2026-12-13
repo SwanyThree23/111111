@@ -12,6 +12,7 @@ import { useAuth } from '@/utils/auth';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import toast from 'react-hot-toast';
 import ParticipantTile, { PanelSlot } from '@/components/ParticipantTile';
+import StageQueue from '@/components/StageQueue';
 
 // ── Constants ─────────────────────────────────────────────────
 const PLATFORMS = [
@@ -82,6 +83,8 @@ export default function GoLive() {
   const [quality,  setQuality]  = useState<'1080p' | '720p' | '480p'>('1080p');
   const [showSettings, setShowSettings] = useState(false);
   const [streamKey, setStreamKey] = useState('');
+  const [whepUrl,   setWhepUrl]   = useState('');
+  const [keyLoading, setKeyLoading] = useState(true);
   const [showKey,  setShowKey]  = useState(false);
 
   // ── Live broadcast state ─────────────────────────────────────
@@ -134,11 +137,15 @@ export default function GoLive() {
   }, [isLive]);
 
   const fetchStreamKey = async () => {
+    setKeyLoading(true);
     try {
       const res = await api.get('/streams/my-key');
       setStreamKey(res.data.streamKey || '');
+      setWhepUrl(res.data.whepUrl || '');
     } catch {
-      setStreamKey('sk_' + Math.random().toString(36).slice(2, 18).toUpperCase());
+      setStreamKey('');
+    } finally {
+      setKeyLoading(false);
     }
   };
 
@@ -249,6 +256,23 @@ export default function GoLive() {
   const handlePanelMute  = (slotId: string) => setPanelSlots((p) => p.map((s) => s.id === slotId ? { ...s, isMuted: !s.isMuted } : s));
   const handlePanelKick  = (slotId: string) => setPanelSlots((p) => p.map((s) => s.id === slotId ? { id: s.id, type: 'empty' } : s));
   const handlePanelClear = (slotId: string) => setPanelSlots((p) => p.map((s) => s.id === slotId ? { id: s.id, type: 'empty' } : s));
+
+  // ── Stage queue handlers ─────────────────────────────────────
+  const availableSlots = panelSlots.filter((s) => s.type === 'empty').map((s) => s.id);
+
+  const handleStageApprove = (requestId: string, slotId: string) => {
+    // Fill the panel slot with a "stage" guest placeholder
+    setPanelSlots((p) => p.map((s) =>
+      s.id === slotId ? { id: slotId, type: 'camera', label: 'Guest', participantId: requestId } : s
+    ));
+  };
+
+  const handleStageKick = (requestId: string) => {
+    // Clear any slot occupied by this guest
+    setPanelSlots((p) => p.map((s) =>
+      s.participantId === requestId ? { id: s.id, type: 'empty' } : s
+    ));
+  };
 
   const copyLink = (url: string) => { navigator.clipboard.writeText(url); toast.success('Copied!'); };
 
@@ -461,6 +485,16 @@ export default function GoLive() {
               </button>
             </div>
 
+            {/* Stage Queue */}
+            {currentStreamId && (
+              <StageQueue
+                streamId={currentStreamId}
+                onApprove={handleStageApprove}
+                onKick={handleStageKick}
+                availableSlots={availableSlots}
+              />
+            )}
+
             {/* Panel status */}
             <div className="rounded-xl px-3 py-2.5"
                  style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
@@ -654,7 +688,7 @@ export default function GoLive() {
               </div>
               <div className="space-y-3">
                 <div>
-                  <p className="text-xs font-mono text-white/40 mb-1.5">RTMP Server</p>
+                  <p className="text-xs font-mono text-white/40 mb-1.5">RTMP Ingest URL</p>
                   <div className="flex gap-2">
                     <code className="flex-1 text-sm bg-obsidian-100 border border-white/8 px-3 py-2 rounded-xl text-gold font-mono truncate">{RTMP_URL}</code>
                     <button onClick={() => copyLink(RTMP_URL)} className="btn-ghost p-2.5"><Copy className="w-4 h-4" /></button>
@@ -664,14 +698,33 @@ export default function GoLive() {
                   <p className="text-xs font-mono text-white/40 mb-1.5">Stream Key</p>
                   <div className="flex gap-2">
                     <div className="relative flex-1">
-                      <code className={`w-full text-sm bg-obsidian-100 border border-white/8 px-3 py-2 rounded-xl font-mono block truncate ${showKey ? 'text-white' : 'text-transparent select-none'}`}>{streamKey || '—'}</code>
-                      {!showKey && <div className="absolute inset-0 flex items-center px-3"><span className="text-white/30 font-mono text-sm">••••••••••••••••••••••••</span></div>}
+                      {keyLoading ? (
+                        <div className="flex items-center gap-2 bg-obsidian-100 border border-white/8 px-3 py-2 rounded-xl">
+                          <Loader className="w-3.5 h-3.5 text-white/30 animate-spin" />
+                          <span className="text-white/30 font-mono text-sm">Fetching key…</span>
+                        </div>
+                      ) : (
+                        <>
+                          <code className={`w-full text-sm bg-obsidian-100 border border-white/8 px-3 py-2 rounded-xl font-mono block truncate ${showKey ? 'text-white' : 'text-transparent select-none'}`}>{streamKey || '—'}</code>
+                          {!showKey && <div className="absolute inset-0 flex items-center px-3"><span className="text-white/30 font-mono text-sm">••••••••••••••••••••••••</span></div>}
+                        </>
+                      )}
                     </div>
-                    <button onClick={() => setShowKey(!showKey)} className="btn-ghost p-2.5">{showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
-                    <button onClick={() => streamKey && copyLink(streamKey)} className="btn-ghost p-2.5"><Copy className="w-4 h-4" /></button>
+                    <button onClick={() => setShowKey(!showKey)} className="btn-ghost p-2.5" disabled={keyLoading}>{showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
+                    <button onClick={() => streamKey && copyLink(streamKey)} className="btn-ghost p-2.5" disabled={keyLoading || !streamKey}><Copy className="w-4 h-4" /></button>
                   </div>
                   <p className="text-[11px] font-mono text-white/20 mt-1.5">Never share your stream key publicly.</p>
                 </div>
+                {whepUrl && (
+                  <div>
+                    <p className="text-xs font-mono text-white/40 mb-1.5">WHEP Watch URL <span className="text-white/20">(for players / OBS browser source)</span></p>
+                    <div className="flex gap-2">
+                      <code className="flex-1 text-sm bg-obsidian-100 border border-white/8 px-3 py-2 rounded-xl text-green-400 font-mono truncate">{whepUrl}</code>
+                      <button onClick={() => copyLink(whepUrl)} className="btn-ghost p-2.5"><Copy className="w-4 h-4" /></button>
+                    </div>
+                    <p className="text-[11px] font-mono text-white/20 mt-1.5">Safe to share with viewers. No key exposed.</p>
+                  </div>
+                )}
               </div>
             </div>
           </div>
