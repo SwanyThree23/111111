@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from './utils/auth';
 import { supabase } from './lib/supabase';
 import Layout from './components/Layout';
+import WorkspaceLayout from './components/WorkspaceLayout';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
@@ -16,6 +17,10 @@ import WatchParty from './pages/WatchParty';
 import GoLive from './pages/GoLive';
 import Onboarding from './pages/Onboarding';
 import UserProfile from './pages/UserProfile';
+import WorkspaceOverview from './pages/workspace/WorkspaceOverview';
+import LiveControlRoom from './pages/workspace/LiveControlRoom';
+import TeamPage from './pages/workspace/TeamPage';
+import WorkspaceSettings from './pages/workspace/WorkspaceSettings';
 
 function OnboardingGuard({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
@@ -106,6 +111,20 @@ function App() {
         <Route path="/vdo-guests/:streamId" element={<VdoGuests />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/profile/:username" element={<UserProfile />} />
+      </Route>
+
+      {/* Workspace-scoped routes */}
+      <Route
+        path="/dashboard/:workspaceSlug"
+        element={isAuthenticated ? <OnboardingGuard><WorkspaceLayout /></OnboardingGuard> : <Navigate to="/login" />}
+      >
+        <Route path="overview"     element={<WorkspaceOverview />} />
+        <Route path="live-control" element={<LiveControlRoom />} />
+        <Route path="content"      element={<StreamManager />} />
+        <Route path="analytics"    element={<Analytics />} />
+        <Route path="team"         element={<TeamPage />} />
+        <Route path="settings"     element={<WorkspaceSettings />} />
+        <Route index element={<Navigate to="overview" replace />} />
       </Route>
 
       <Route path="/" element={<Navigate to={isAuthenticated ? '/dashboard' : '/login'} />} />

@@ -114,6 +114,43 @@ export interface Follow {
   createdAt: string;
 }
 
+export type WorkspaceRole = 'owner' | 'admin' | 'editor' | 'moderator' | 'viewer';
+
+export interface Workspace {
+  id: string;
+  name: string;
+  slug: string;
+  plan: string;
+  logoUrl?: string;
+  createdAt: string;
+  updatedAt: string;
+  role: WorkspaceRole;
+  _count?: { members: number; streams: number };
+}
+
+export interface WorkspaceMember {
+  id: string;
+  workspaceId: string;
+  userId?: string;
+  role: WorkspaceRole;
+  inviteEmail?: string;
+  inviteToken?: string;
+  invitedAt: string;
+  acceptedAt?: string;
+  createdAt: string;
+  user?: Pick<User, 'id' | 'username' | 'email' | 'avatar'>;
+}
+
+export interface AuditLog {
+  id: string;
+  workspaceId: string;
+  userId: string;
+  action: string;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+  user?: Pick<User, 'username' | 'avatar'>;
+}
+
 export interface ApiKey {
   id: string;
   platform: string;
