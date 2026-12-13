@@ -24,6 +24,7 @@ import WorkspaceSettings from './pages/workspace/WorkspaceSettings';
 import MonetizationPage from './pages/workspace/MonetizationPage';
 import WorkspaceAnalytics from './pages/workspace/WorkspaceAnalytics';
 import WorkspaceContent from './pages/workspace/WorkspaceContent';
+import EmbedPlayer from './pages/EmbedPlayer';
 
 function OnboardingGuard({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
@@ -97,6 +98,8 @@ function App() {
         path="/go-live"
         element={isAuthenticated ? <GoLive /> : <Navigate to="/login" />}
       />
+      {/* Public embeddable player — no auth needed */}
+      <Route path="/embed/:streamKey" element={<EmbedPlayer />} />
 
       {/* Public profile and discover — accessible without login when inside layout */}
       <Route

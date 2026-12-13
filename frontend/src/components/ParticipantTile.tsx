@@ -9,10 +9,13 @@ export interface PanelSlot {
   label?: string;
   videoId?: string;
   participantId?: string;
+  userId?: string;        // authenticated user id for this slot
+  mediaStream?: MediaStream; // live WebRTC stream for per-guest recording
   isMuted?: boolean;
   isPinned?: boolean;
   isSpeaking?: boolean;
   isHost?: boolean;
+  isRecording?: boolean;
 }
 
 interface ParticipantTileProps {
@@ -148,6 +151,12 @@ export default function ParticipantTile({
 
       {/* Top badges */}
       <div className="absolute top-2 left-2 flex items-center gap-1">
+        {slot.isRecording && (
+          <div className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-red-700/80 backdrop-blur-sm">
+            <div className="w-1.5 h-1.5 rounded-full bg-red-300 animate-pulse" />
+            <span className="text-[8px] font-mono text-white font-bold">REC</span>
+          </div>
+        )}
         {slot.isHost && (
           <div className="flex items-center gap-0.5 px-1 py-0.5 rounded bg-gold/20 backdrop-blur-sm">
             <Crown className="w-2.5 h-2.5 text-gold" />

@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { Mic, MicOff, Volume2, VolumeX, X, ArrowUpCircle, Crown } from 'lucide-react';
+import { Mic, MicOff, Volume2, VolumeX, X, ArrowUpCircle, Crown, Disc, Square } from 'lucide-react';
 import { PanelSlot } from '@/components/ParticipantTile';
 import toast from 'react-hot-toast';
 
@@ -18,9 +18,15 @@ interface Props {
   streamId: string;
   onKickSlot: (slotId: string) => void;
   onMoveToBackstage?: (slotId: string) => void;
+  onStartRecording?: (slotId: string) => void;
+  onStopRecording?:  (slotId: string) => void;
+  recordingIds?: Set<string>;
 }
 
-export default function HostControlsPanel({ panelSlots, sendWsMessage, streamId, onKickSlot, onMoveToBackstage }: Props) {
+export default function HostControlsPanel({
+  panelSlots, sendWsMessage, streamId, onKickSlot,
+  onMoveToBackstage, onStartRecording, onStopRecording, recordingIds,
+}: Props) {
   const activeSlots = panelSlots.filter((s) => s.type !== 'empty' && s.participantId);
 
   const [controls, setControls] = useState<Record<string, { muted: boolean; volume: number }>>({});
@@ -146,6 +152,27 @@ export default function HostControlsPanel({ panelSlots, sendWsMessage, streamId,
                   {ctrl.muted ? <MicOff className="w-3 h-3" /> : <Mic className="w-3 h-3" />}
                   {ctrl.muted ? 'Unmute' : 'Mute'}
                 </button>
+
+                {/* Record toggle */}
+                {(onStartRecording || onStopRecording) && !slot.isHost && (
+                  (() => {
+                    const recKey = slot.userId || slot.participantId || slot.id;
+                    const isRec  = recordingIds?.has(recKey) ?? false;
+                    return (
+                      <button
+                        onClick={() => isRec ? onStopRecording?.(slot.id) : onStartRecording?.(slot.id)}
+                        title={isRec ? 'Stop recording' : 'Start recording'}
+                        className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-xs font-mono transition ${
+                          isRec
+                            ? 'bg-red-700/50 border-red-600/50 text-red-300 hover:bg-red-700/70'
+                            : 'bg-white/5 border-white/10 text-white/40 hover:bg-white/10'
+                        }`}
+                      >
+                        {isRec ? <Square className="w-3 h-3" /> : <Disc className="w-3 h-3" />}
+                      </button>
+                    );
+                  })()
+                )}
 
                 {/* Move to backstage */}
                 {onMoveToBackstage && !slot.isHost && (

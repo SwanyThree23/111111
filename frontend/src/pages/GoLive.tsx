@@ -16,6 +16,10 @@ import StageQueue from '@/components/StageQueue';
 import HostControlsPanel from '@/components/HostControlsPanel';
 import BackstageRoom, { BackstageSessionItem } from '@/components/BackstageRoom';
 import DestinationsManager from '@/components/DestinationsManager';
+import RecordingsPanel from '@/components/RecordingsPanel';
+import { useGuestRecorder } from '@/hooks/useGuestRecorder';
+import { useAudioPro } from '@/hooks/useAudioPro';
+import AudioProPanel from '@/components/AudioProPanel';
 
 // ── Constants ─────────────────────────────────────────────────
 const PLATFORMS = [
@@ -101,12 +105,18 @@ export default function GoLive() {
   const [duration, setDuration] = useState(0);
   const [liveStats, setLiveStats] = useState({ viewers: 0, bitrate: 0, fps: 30 });
   const durationRef = useRef<ReturnType<typeof setInterval>>();
-  const [sidebarTab, setSidebarTab] = useState<'queue' | 'backstage' | 'controls'>('queue');
+  const [sidebarTab, setSidebarTab] = useState<'queue' | 'backstage' | 'controls' | 'recordings'>('queue');
 
   const RTMP_URL = 'rtmp://live.seewhy.live/stream';
 
+  // ── Per-guest recorder ────────────────────────────────────────
+  const { startRecording, stopRecording, stopAll: stopAllRecordings, recordingIds } = useGuestRecorder(currentStreamId || '');
+
+  // ── Audio Pro ─────────────────────────────────────────────────
+  const { settings: audioSettings, update: updateAudio, audioConstraints } = useAudioPro();
+
   // ── WebSocket for live metrics ───────────────────────────────
-  const { isConnected, sendMessage: wsSend, lastMessage: wsLastMsg } = useWebSocket(currentStreamId || undefined, {
+  const { isConnected, isReconnecting, sendMessage: wsSend, lastMessage: wsLastMsg } = useWebSocket(currentStreamId || undefined, {
     role: 'host',
     onMessage: (msg) => {
       if (msg.type === 'metrics' && msg.streamId === currentStreamId) {
@@ -161,7 +171,7 @@ export default function GoLive() {
   const requestPerms = async () => {
     setMicPerm('requesting'); setCamPerm('requesting');
     try {
-      const ms = await navigator.mediaDevices.getUserMedia({ video: { width: 1920, height: 1080 }, audio: true });
+      const ms = await navigator.mediaDevices.getUserMedia({ video: { width: 1920, height: 1080 }, audio: audioConstraints() });
       setStream(ms);
       setMicPerm('granted'); setCamPerm('granted');
       if (videoRef.current) videoRef.current.srcObject = ms;
@@ -293,6 +303,14 @@ export default function GoLive() {
   if (isLive) {
     return (
       <div className="h-screen flex flex-col text-white overflow-hidden" style={{ background: '#07070D' }}>
+
+        {/* ── RECONNECT BANNER ──────────────────────────────── */}
+        {isReconnecting && (
+          <div className="bg-amber-900/80 border-b border-amber-700/40 px-4 py-1.5 flex items-center gap-2 text-amber-300 text-xs font-mono flex-shrink-0">
+            <div className="w-3 h-3 border border-amber-400/60 border-t-amber-300 rounded-full animate-spin flex-shrink-0" />
+            Reconnecting to server…
+          </div>
+        )}
 
         {/* ── TOP STATS BAR ─────────────────────────────────── */}
         <div className="flex items-center gap-3 px-4 h-12 flex-shrink-0 overflow-x-auto"
@@ -504,9 +522,10 @@ export default function GoLive() {
             <div className="flex rounded-xl overflow-hidden flex-shrink-0"
                  style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
               {([
-                { id: 'queue'    as const, label: 'Queue'    },
-                { id: 'backstage'as const, label: 'Backstage'},
-                { id: 'controls' as const, label: 'Controls' },
+                { id: 'queue'      as const, label: 'Queue'    },
+                { id: 'backstage'  as const, label: 'Backstage'},
+                { id: 'controls'   as const, label: 'Controls' },
+                { id: 'recordings' as const, label: 'Recordings'},
               ] as const).map(({ id, label }) => (
                 <button
                   key={id}
@@ -556,7 +575,26 @@ export default function GoLive() {
                     handlePanelKick(slotId);
                     setSidebarTab('backstage');
                   }}
+                  recordingIds={recordingIds}
+                  onStartRecording={(slotId) => {
+                    const slot = panelSlots.find(s => s.id === slotId);
+                    if (slot?.mediaStream && slot.userId) {
+                      startRecording(slot.userId, slot.label || slot.userId, slot.mediaStream);
+                      setPanelSlots(p => p.map(s => s.id === slotId ? { ...s, isRecording: true } : s));
+                    }
+                  }}
+                  onStopRecording={(slotId) => {
+                    const slot = panelSlots.find(s => s.id === slotId);
+                    if (slot?.userId) {
+                      stopRecording(slot.userId);
+                      setPanelSlots(p => p.map(s => s.id === slotId ? { ...s, isRecording: false } : s));
+                      setSidebarTab('recordings');
+                    }
+                  }}
                 />
+              )}
+              {sidebarTab === 'recordings' && (
+                <RecordingsPanel streamId={currentStreamId} />
               )}
             </div>
 
@@ -772,11 +810,30 @@ export default function GoLive() {
                     <p className="text-[11px] font-mono text-white/20 mt-1.5">Safe to share with viewers. No key exposed.</p>
                   </div>
                 )}
+                {streamKey && (
+                  <div>
+                    <p className="text-xs font-mono text-white/40 mb-1.5">Embed URL <span className="text-white/20">(copy into any website as an iframe src)</span></p>
+                    <div className="flex gap-2">
+                      <code className="flex-1 text-sm bg-obsidian-100 border border-white/8 px-3 py-2 rounded-xl text-white/50 font-mono truncate">
+                        {`${window.location.origin}/embed/${streamKey}`}
+                      </code>
+                      <button
+                        onClick={() => copyLink(`${window.location.origin}/embed/${streamKey}`)}
+                        className="btn-ghost p-2.5"
+                      >
+                        <Copy className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
             {/* Stream Destinations */}
             <DestinationsManager />
+
+            {/* Audio Pro */}
+            <AudioProPanel settings={audioSettings} onChange={updateAudio} />
           </div>
 
           {/* RIGHT COLUMN */}

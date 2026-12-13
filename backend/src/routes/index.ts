@@ -13,6 +13,8 @@ import stageRoutes from './stage';
 import backstageRoutes from './backstage';
 import destinationRoutes from './destinations';
 import whipRoutes, { whepRouter } from './whip-whep';
+import recordingRoutes from './recordings';
+import embedRoutes from './embed';
 import { logger } from '../config/logger';
 
 export function setupRoutes(app: Express): void {
@@ -33,6 +35,8 @@ export function setupRoutes(app: Express): void {
   app.use('/api/destinations', destinationRoutes);
   app.use('/api/whip', whipRoutes);
   app.use('/api/whep', whepRouter);
+  app.use('/api/recordings', recordingRoutes);
+  app.use('/api/embed',      embedRoutes);
 
   // 404 handler
   app.use('/api/*', (req, res) => {

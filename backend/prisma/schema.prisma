@@ -90,6 +90,7 @@ model User {
   stageRequests      StageRequest[]
   backstageSessions  BackstageSession[]
   streamDestinations StreamDestination[]
+  guestRecordings    GuestRecording[]    @relation("GuestRecordingUser")
 }
 
 model Follow {
@@ -143,6 +144,7 @@ model Stream {
   stageRequests        StageRequest[]
   backstageSessions    BackstageSession[]
   tips                 Tip[]
+  guestRecordings      GuestRecording[]
 }
 
 model StreamStats {
@@ -290,4 +292,26 @@ model SystemMetrics {
   totalViewers   Int      @default(0)
   totalBandwidth Float    @default(0)
   timestamp      DateTime @default(now())
+}
+
+// Per-guest recording chunks — uploaded from browser MediaRecorder in 5-min slices
+model GuestRecording {
+  id          String   @id @default(cuid())
+  streamId    String
+  guestUserId String
+  guestName   String   @default("")
+  sessionId   String   // UUID grouping all chunks of one continuous recording session
+  chunkIndex  Int
+  s3Key       String
+  s3Bucket    String
+  durationMs  Int      @default(0)
+  sizeBytes   Int      @default(0)
+  status      String   @default("done") // uploading | done | failed
+  createdAt   DateTime @default(now())
+
+  stream      Stream   @relation(fields: [streamId],    references: [id], onDelete: Cascade)
+  guest       User     @relation("GuestRecordingUser",  fields: [guestUserId], references: [id])
+
+  @@index([streamId, guestUserId])
+  @@index([sessionId])
 }
