@@ -15,6 +15,7 @@ import ParticipantTile, { PanelSlot } from '@/components/ParticipantTile';
 import StageQueue from '@/components/StageQueue';
 import HostControlsPanel from '@/components/HostControlsPanel';
 import BackstageRoom, { BackstageSessionItem } from '@/components/BackstageRoom';
+import DestinationsManager from '@/components/DestinationsManager';
 
 // ── Constants ─────────────────────────────────────────────────
 const PLATFORMS = [
@@ -744,6 +745,23 @@ export default function GoLive() {
                   </div>
                   <p className="text-[11px] font-mono text-white/20 mt-1.5">Never share your stream key publicly.</p>
                 </div>
+                {streamKey && (
+                  <div>
+                    <p className="text-xs font-mono text-white/40 mb-1.5">WHIP Ingest URL <span className="text-white/20">(OBS 30+ → Settings → Stream → WHIP)</span></p>
+                    <div className="flex gap-2">
+                      <code className="flex-1 text-sm bg-obsidian-100 border border-white/8 px-3 py-2 rounded-xl text-gold/70 font-mono truncate">
+                        {`${window.location.origin.replace(/:\d+$/, '')}/api/whip/${streamKey}`}
+                      </code>
+                      <button
+                        onClick={() => copyLink(`${window.location.origin.replace(/:\d+$/, '')}/api/whip/${streamKey}`)}
+                        className="btn-ghost p-2.5"
+                      >
+                        <Copy className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <p className="text-[11px] font-mono text-white/20 mt-1.5">OBS 30+: use this as the WHIP endpoint. No separate stream key needed.</p>
+                  </div>
+                )}
                 {whepUrl && (
                   <div>
                     <p className="text-xs font-mono text-white/40 mb-1.5">WHEP Watch URL <span className="text-white/20">(for players / OBS browser source)</span></p>
@@ -756,6 +774,9 @@ export default function GoLive() {
                 )}
               </div>
             </div>
+
+            {/* Stream Destinations */}
+            <DestinationsManager />
           </div>
 
           {/* RIGHT COLUMN */}

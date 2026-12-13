@@ -89,6 +89,7 @@ model User {
   auditLogs        AuditLog[]
   stageRequests      StageRequest[]
   backstageSessions  BackstageSession[]
+  streamDestinations StreamDestination[]
 }
 
 model Follow {
@@ -213,6 +214,22 @@ model BackstageSession {
   user      User?     @relation(fields: [userId],   references: [id], onDelete: SetNull)
 
   @@index([streamId, status])
+}
+
+// Server-side RTMP relay destinations — stream keys never leave the server
+model StreamDestination {
+  id           String   @id @default(cuid())
+  userId       String
+  label        String
+  platform     String   // youtube | twitch | kick | facebook | twitter | custom
+  rtmpBaseUrl  String   // e.g. rtmp://a.rtmp.youtube.com/live2
+  streamKeyEnc String   // AES-256-GCM encrypted: iv:authTag:ciphertext (hex)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
 }
 
 model ChatMessage {
