@@ -87,7 +87,8 @@ model User {
   notifications    Notification[]
   workspaces       WorkspaceMember[]
   auditLogs        AuditLog[]
-  stageRequests    StageRequest[]
+  stageRequests      StageRequest[]
+  backstageSessions  BackstageSession[]
 }
 
 model Follow {
@@ -139,6 +140,7 @@ model Stream {
   vdoRoom              VdoRoom?
   chatMessages         ChatMessage[]
   stageRequests        StageRequest[]
+  backstageSessions    BackstageSession[]
   tips                 Tip[]
 }
 
@@ -196,6 +198,21 @@ model StageRequest {
   resolvedAt  DateTime?
   stream      Stream              @relation(fields: [streamId], references: [id], onDelete: Cascade)
   user        User?               @relation(fields: [userId],   references: [id], onDelete: SetNull)
+}
+
+// Backstage: guests wait privately before host moves them on-stage
+model BackstageSession {
+  id        String    @id @default(cuid())
+  streamId  String
+  userId    String?
+  guestName String
+  status    String    @default("waiting")  // waiting | moved | left
+  joinedAt  DateTime  @default(now())
+  leftAt    DateTime?
+  stream    Stream    @relation(fields: [streamId], references: [id], onDelete: Cascade)
+  user      User?     @relation(fields: [userId],   references: [id], onDelete: SetNull)
+
+  @@index([streamId, status])
 }
 
 model ChatMessage {

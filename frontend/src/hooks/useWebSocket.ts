@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 
 const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:3001/ws';
 
-export function useWebSocket(streamId?: string, options: { onMessage?: (msg: any) => void; onConnect?: () => void; onDisconnect?: () => void } = {}) {
+export function useWebSocket(streamId?: string, options: { onMessage?: (msg: any) => void; onConnect?: () => void; onDisconnect?: () => void; role?: 'host' | 'guest' } = {}) {
   const [isConnected, setIsConnected] = useState(false);
   const [lastMessage, setLastMessage] = useState<any>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -16,7 +16,7 @@ export function useWebSocket(streamId?: string, options: { onMessage?: (msg: any
       ws.onopen = () => {
         setIsConnected(true);
         attemptsRef.current = 0;
-        if (streamId) ws.send(JSON.stringify({ type: 'subscribe', streamId }));
+        if (streamId) ws.send(JSON.stringify({ type: 'subscribe', streamId, role: options.role ?? 'guest' }));
         options.onConnect?.();
       };
       ws.onmessage = (e) => {

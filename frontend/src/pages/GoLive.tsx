@@ -13,6 +13,8 @@ import { useWebSocket } from '@/hooks/useWebSocket';
 import toast from 'react-hot-toast';
 import ParticipantTile, { PanelSlot } from '@/components/ParticipantTile';
 import StageQueue from '@/components/StageQueue';
+import HostControlsPanel from '@/components/HostControlsPanel';
+import BackstageRoom, { BackstageSessionItem } from '@/components/BackstageRoom';
 
 // ── Constants ─────────────────────────────────────────────────
 const PLATFORMS = [
@@ -98,11 +100,13 @@ export default function GoLive() {
   const [duration, setDuration] = useState(0);
   const [liveStats, setLiveStats] = useState({ viewers: 0, bitrate: 0, fps: 30 });
   const durationRef = useRef<ReturnType<typeof setInterval>>();
+  const [sidebarTab, setSidebarTab] = useState<'queue' | 'backstage' | 'controls'>('queue');
 
   const RTMP_URL = 'rtmp://live.seewhy.live/stream';
 
   // ── WebSocket for live metrics ───────────────────────────────
-  const { isConnected } = useWebSocket(currentStreamId || undefined, {
+  const { isConnected, sendMessage: wsSend, lastMessage: wsLastMsg } = useWebSocket(currentStreamId || undefined, {
+    role: 'host',
     onMessage: (msg) => {
       if (msg.type === 'metrics' && msg.streamId === currentStreamId) {
         setLiveStats({
@@ -111,6 +115,10 @@ export default function GoLive() {
           fps:     msg.data?.fps ?? 30,
         });
       }
+      // Switch to queue tab when a new stage request arrives
+      if (msg.type === 'stage_request_new') setSidebarTab('queue');
+      // Switch to backstage tab when a guest joins backstage
+      if (msg.type === 'backstage_guest_joined') setSidebarTab('backstage');
     },
   });
 
@@ -440,101 +448,122 @@ export default function GoLive() {
             </div>
           </div>
 
-          {/* Right: quick actions */}
-          <div className="w-44 xl:w-52 flex-shrink-0 flex flex-col gap-2">
-            {/* Stream info */}
-            <div className="rounded-xl px-3 py-3"
+          {/* Right: tabbed sidebar — Queue / Backstage / Controls */}
+          <div className="w-56 xl:w-64 flex-shrink-0 flex flex-col gap-2 overflow-hidden">
+
+            {/* Stream info strip */}
+            <div className="rounded-xl px-3 py-2.5 flex-shrink-0"
                  style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
-              <p className="text-[9px] font-mono text-white/25 uppercase tracking-widest mb-1.5">NOW STREAMING</p>
-              <p className="text-sm font-semibold text-white leading-tight line-clamp-2">{title}</p>
-              <div className="flex flex-wrap gap-1 mt-2">
-                {platforms.map((p) => (
-                  <span key={p} className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/8 text-white/50 uppercase">
-                    {p === 'twitter' ? 'X' : p.slice(0,3)}
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-white leading-tight line-clamp-1 flex-1">{title || 'Untitled'}</p>
+                <div className="flex gap-1 flex-shrink-0">
+                  {platforms.slice(0, 3).map((p) => (
+                    <span key={p} className="text-[9px] font-mono px-1 py-0.5 rounded bg-white/8 text-white/50 uppercase">
+                      {p === 'twitter' ? 'X' : p.slice(0,2)}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center gap-3 mt-1.5">
+                {[
+                  { label: 'VIEWERS', value: liveStats.viewers },
+                  { label: 'SLOTS',   value: `${activePanelCount}/20` },
+                  { label: isConnected ? '● NET' : '○ NET', value: '', ok: isConnected },
+                ].map(({ label, value, ok }) => (
+                  <span key={label} className={`text-[9px] font-mono ${ok === false ? 'text-red-400' : ok === true ? 'text-green-400' : 'text-white/30'}`}>
+                    {value ? `${label} ${value}` : label}
                   </span>
                 ))}
               </div>
             </div>
 
-            {/* Quick actions */}
-            <div className="rounded-xl overflow-hidden" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
-              <p className="text-[9px] font-mono text-white/25 uppercase tracking-widest px-3 pt-2.5 pb-1">QUICK ACTIONS</p>
-
+            {/* Quick actions row */}
+            <div className="flex gap-1.5 flex-shrink-0">
               <button
                 onClick={() => navigate(`/watch-party/live-${currentStreamId}`)}
-                className="w-full flex items-center gap-2 px-3 py-2.5 text-xs font-mono text-white/60 hover:text-white hover:bg-white/6 transition border-t border-white/5"
+                className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-xl text-[10px] font-mono text-white/50 hover:text-white bg-white/4 border border-white/8 hover:bg-white/8 transition"
               >
-                <Tv2 className="w-3.5 h-3.5 text-gold" />
-                Start Watch Party
+                <Tv2 className="w-3 h-3 text-gold" /> Watch
               </button>
-
               <button
                 onClick={() => setInviteTarget('auto')}
-                className="w-full flex items-center gap-2 px-3 py-2.5 text-xs font-mono text-white/60 hover:text-white hover:bg-white/6 transition border-t border-white/5"
+                className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-xl text-[10px] font-mono text-white/50 hover:text-white bg-white/4 border border-white/8 hover:bg-white/8 transition"
               >
-                <UserPlus className="w-3.5 h-3.5 text-burgundy-light" />
-                Invite Guest
+                <UserPlus className="w-3 h-3 text-burgundy-light" /> Invite
               </button>
-
               <button
-                onClick={() => { navigator.clipboard.writeText(window.location.origin + `/streams/${currentStreamId}`); toast.success('Stream link copied!'); }}
-                className="w-full flex items-center gap-2 px-3 py-2.5 text-xs font-mono text-white/60 hover:text-white hover:bg-white/6 transition border-t border-white/5"
+                onClick={() => { navigator.clipboard.writeText(window.location.origin + `/streams/${currentStreamId}`); toast.success('Copied!'); }}
+                className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-xl text-[10px] font-mono text-white/50 hover:text-white bg-white/4 border border-white/8 hover:bg-white/8 transition"
               >
-                <Link2 className="w-3.5 h-3.5" />
-                Share Stream
+                <Link2 className="w-3 h-3" /> Share
               </button>
             </div>
 
-            {/* Stage Queue */}
-            {currentStreamId && (
-              <StageQueue
-                streamId={currentStreamId}
-                onApprove={handleStageApprove}
-                onKick={handleStageKick}
-                availableSlots={availableSlots}
-              />
-            )}
-
-            {/* Panel status */}
-            <div className="rounded-xl px-3 py-2.5"
+            {/* Tab selector */}
+            <div className="flex rounded-xl overflow-hidden flex-shrink-0"
                  style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
-              <p className="text-[9px] font-mono text-white/25 uppercase tracking-widest mb-2">PANEL STATUS</p>
-              <div className="space-y-1.5">
-                {[
-                  { label: 'Total Slots', value: '20' },
-                  { label: 'Active',      value: String(activePanelCount) },
-                  { label: 'Available',   value: String(20 - activePanelCount) },
-                ].map(({ label, value }) => (
-                  <div key={label} className="flex justify-between">
-                    <span className="text-[10px] font-mono text-white/30">{label}</span>
-                    <span className="text-[10px] font-mono text-white/60">{value}</span>
-                  </div>
-                ))}
-              </div>
+              {([
+                { id: 'queue'    as const, label: 'Queue'    },
+                { id: 'backstage'as const, label: 'Backstage'},
+                { id: 'controls' as const, label: 'Controls' },
+              ] as const).map(({ id, label }) => (
+                <button
+                  key={id}
+                  onClick={() => setSidebarTab(id)}
+                  className={`flex-1 py-1.5 text-[10px] font-mono transition ${
+                    sidebarTab === id
+                      ? 'bg-burgundy/40 text-white border-b border-burgundy-light/40'
+                      : 'text-white/30 hover:text-white/60'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
 
-            {/* Health indicators */}
-            <div className="rounded-xl px-3 py-2.5"
-                 style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
-              <p className="text-[9px] font-mono text-white/25 uppercase tracking-widest mb-2">HEALTH</p>
-              <div className="space-y-1.5">
-                {[
-                  { label: 'Encoder',  ok: camPerm === 'granted' },
-                  { label: 'Audio',    ok: micPerm === 'granted' && !isMuted },
-                  { label: 'Network',  ok: isConnected },
-                ].map(({ label, ok }) => (
-                  <div key={label} className="flex items-center justify-between">
-                    <span className="text-[10px] font-mono text-white/30">{label}</span>
-                    <span className={`text-[10px] font-mono ${ok ? 'text-green-400' : 'text-red-400'}`}>{ok ? '● OK' : '○ —'}</span>
-                  </div>
-                ))}
-              </div>
+            {/* Tab content — scrollable */}
+            <div className="flex-1 overflow-y-auto space-y-2 min-h-0">
+              {sidebarTab === 'queue' && currentStreamId && (
+                <StageQueue
+                  streamId={currentStreamId}
+                  onApprove={handleStageApprove}
+                  onKick={handleStageKick}
+                  availableSlots={availableSlots}
+                />
+              )}
+
+              {sidebarTab === 'backstage' && currentStreamId && (
+                <BackstageRoom
+                  streamId={currentStreamId}
+                  hostName={user?.username || 'Host'}
+                  sendWsMessage={wsSend}
+                  wsLastMessage={wsLastMsg}
+                  onMoveToStage={(session: BackstageSessionItem) => {
+                    // Create a stage request automatically for this backstage guest
+                    setSidebarTab('queue');
+                  }}
+                />
+              )}
+
+              {sidebarTab === 'controls' && (
+                <HostControlsPanel
+                  panelSlots={panelSlots}
+                  sendWsMessage={wsSend}
+                  streamId={currentStreamId}
+                  onKickSlot={handlePanelKick}
+                  onMoveToBackstage={(slotId) => {
+                    handlePanelKick(slotId);
+                    setSidebarTab('backstage');
+                  }}
+                />
+              )}
             </div>
 
-            <div className="mt-auto">
+            {/* End stream — always visible */}
+            <div className="flex-shrink-0">
               <button
                 onClick={endStream}
-                className="w-full py-3 rounded-xl font-mono text-sm text-red-400 border transition hover:bg-red-900/20"
+                className="w-full py-2.5 rounded-xl font-mono text-sm text-red-400 border transition hover:bg-red-900/20"
                 style={{ border: '1px solid rgba(127,29,29,0.5)', background: 'rgba(127,29,29,0.15)' }}
               >
                 <Square className="w-4 h-4 inline mr-1.5" /> End Stream
