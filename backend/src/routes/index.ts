@@ -15,6 +15,7 @@ import destinationRoutes from './destinations';
 import whipRoutes, { whepRouter } from './whip-whep';
 import recordingRoutes from './recordings';
 import embedRoutes from './embed';
+import chatRoutes from './chat';
 import { logger } from '../config/logger';
 
 export function setupRoutes(app: Express): void {
@@ -37,6 +38,7 @@ export function setupRoutes(app: Express): void {
   app.use('/api/whep', whepRouter);
   app.use('/api/recordings', recordingRoutes);
   app.use('/api/embed',      embedRoutes);
+  app.use('/api/chat',       chatRoutes);
 
   // 404 handler
   app.use('/api/*', (req, res) => {

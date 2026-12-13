@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../server';
 import { authenticateToken, AuthRequest } from '../middleware/auth';
+import { broadcastAlert } from '../websocket';
 import { logger } from '../config/logger';
 
 const router = Router();
@@ -73,6 +74,10 @@ router.patch('/:requestId', authenticateToken, async (req: AuthRequest, res: Res
       where: { id: req.params.requestId },
       data: { status, slotId: slotId ?? null, resolvedAt: new Date() },
     });
+
+    if (status === 'approved') {
+      broadcastAlert(request.streamId, 'guest_join', { guestName: request.guestName });
+    }
 
     res.json({ request: updated });
   } catch (err) {

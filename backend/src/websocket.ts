@@ -223,6 +223,12 @@ export function broadcastRoomEvent(roomId: string, event: object): void {
   broadcastRoom(roomId, event);
 }
 
+// ── Alert broadcast ───────────────────────────────────────────────────────
+// alertType: 'tip' | 'follow' | 'guest_join' | 'sub'
+export function broadcastAlert(streamId: string, alertType: string, data: object): void {
+  broadcast(streamId, { type: 'alert', streamId, alertType, data, timestamp: Date.now() });
+}
+
 export function getConnectedClientsCount(): number {
   return clients.size;
 }

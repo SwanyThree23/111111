@@ -25,6 +25,7 @@ import MonetizationPage from './pages/workspace/MonetizationPage';
 import WorkspaceAnalytics from './pages/workspace/WorkspaceAnalytics';
 import WorkspaceContent from './pages/workspace/WorkspaceContent';
 import EmbedPlayer from './pages/EmbedPlayer';
+import AlertOverlay from './pages/AlertOverlay';
 
 function OnboardingGuard({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
@@ -99,7 +100,9 @@ function App() {
         element={isAuthenticated ? <GoLive /> : <Navigate to="/login" />}
       />
       {/* Public embeddable player — no auth needed */}
-      <Route path="/embed/:streamKey" element={<EmbedPlayer />} />
+      <Route path="/embed/:streamKey"  element={<EmbedPlayer />} />
+      {/* OBS browser-source alert overlay — transparent bg, no auth needed */}
+      <Route path="/alerts/:streamKey" element={<AlertOverlay />} />
 
       {/* Public profile and discover — accessible without login when inside layout */}
       <Route

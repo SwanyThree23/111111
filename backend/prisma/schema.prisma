@@ -134,6 +134,10 @@ model Stream {
   scheduledAt          DateTime?
   startedAt            DateTime?
   endedAt              DateTime?
+  youtubeHandle        String?       // e.g. "UCxxxxxx" — YouTube live chat source
+  twitchChannel        String?       // e.g. "channelname" — Twitch IRC source
+  kickChannel          String?       // e.g. "channelname" — Kick chat source
+  pinnedChatText       String?       // cached pinned message text for quick render
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
   user                 User          @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -237,13 +241,18 @@ model StreamDestination {
 model ChatMessage {
   id               String   @id @default(cuid())
   streamId         String
+  userId           String?  // set when sender is an authenticated user
   username         String
   message          String
-  platform         String   @default("internal")
+  platform         String   @default("internal") // internal | youtube | twitch | kick
+  avatarUrl        String?
+  isPinned         Boolean  @default(false)
   isModerated      Boolean  @default(false)
   moderationResult Json?
   timestamp        DateTime @default(now())
   stream           Stream   @relation(fields: [streamId], references: [id], onDelete: Cascade)
+
+  @@index([streamId, timestamp])
 }
 
 model Tip {

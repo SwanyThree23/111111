@@ -18,6 +18,7 @@ import BackstageRoom, { BackstageSessionItem } from '@/components/BackstageRoom'
 import DestinationsManager from '@/components/DestinationsManager';
 import RecordingsPanel from '@/components/RecordingsPanel';
 import { useGuestRecorder } from '@/hooks/useGuestRecorder';
+import UnifiedChatPanel from '@/components/UnifiedChatPanel';
 import { useAudioPro } from '@/hooks/useAudioPro';
 import AudioProPanel from '@/components/AudioProPanel';
 
@@ -105,7 +106,7 @@ export default function GoLive() {
   const [duration, setDuration] = useState(0);
   const [liveStats, setLiveStats] = useState({ viewers: 0, bitrate: 0, fps: 30 });
   const durationRef = useRef<ReturnType<typeof setInterval>>();
-  const [sidebarTab, setSidebarTab] = useState<'queue' | 'backstage' | 'controls' | 'recordings'>('queue');
+  const [sidebarTab, setSidebarTab] = useState<'chat' | 'queue' | 'backstage' | 'controls' | 'recordings'>('chat');
 
   const RTMP_URL = 'rtmp://live.seewhy.live/stream';
 
@@ -522,10 +523,11 @@ export default function GoLive() {
             <div className="flex rounded-xl overflow-hidden flex-shrink-0"
                  style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
               {([
+                { id: 'chat'       as const, label: 'Chat'      },
                 { id: 'queue'      as const, label: 'Queue'    },
                 { id: 'backstage'  as const, label: 'Backstage'},
                 { id: 'controls'   as const, label: 'Controls' },
-                { id: 'recordings' as const, label: 'Recordings'},
+                { id: 'recordings' as const, label: 'Recs'     },
               ] as const).map(({ id, label }) => (
                 <button
                   key={id}
@@ -543,6 +545,14 @@ export default function GoLive() {
 
             {/* Tab content — scrollable */}
             <div className="flex-1 overflow-y-auto space-y-2 min-h-0">
+              {sidebarTab === 'chat' && currentStreamId && (
+                <UnifiedChatPanel
+                  streamId={currentStreamId}
+                  isHost
+                  wsSend={wsSend}
+                  wsLastMsg={wsLastMsg}
+                />
+              )}
               {sidebarTab === 'queue' && currentStreamId && (
                 <StageQueue
                   streamId={currentStreamId}
@@ -824,6 +834,23 @@ export default function GoLive() {
                         <Copy className="w-4 h-4" />
                       </button>
                     </div>
+                  </div>
+                )}
+                {streamKey && (
+                  <div>
+                    <p className="text-xs font-mono text-white/40 mb-1.5">Alert Overlay URL <span className="text-white/20">(OBS Browser Source → transparent background)</span></p>
+                    <div className="flex gap-2">
+                      <code className="flex-1 text-sm bg-obsidian-100 border border-white/8 px-3 py-2 rounded-xl text-gold/50 font-mono truncate">
+                        {`${window.location.origin}/alerts/${streamKey}`}
+                      </code>
+                      <button
+                        onClick={() => copyLink(`${window.location.origin}/alerts/${streamKey}`)}
+                        className="btn-ghost p-2.5"
+                      >
+                        <Copy className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <p className="text-[11px] font-mono text-white/20 mt-1.5">Shows tip / follow / guest join alerts. Set browser source to 1920×1080, enable transparent background.</p>
                   </div>
                 )}
               </div>

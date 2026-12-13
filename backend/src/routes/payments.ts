@@ -4,6 +4,7 @@ import { authenticateToken, optionalAuth, AuthRequest } from '../middleware/auth
 import { stripeService } from '../services/stripe-service';
 import { prisma } from '../server';
 import { logger } from '../config/logger';
+import { broadcastAlert } from '../websocket';
 import express from 'express';
 
 const router = Router();
@@ -84,6 +85,15 @@ router.post('/tip', authenticateToken, async (req: AuthRequest, res) => {
         platform:   'stripe',
       },
     });
+
+    // Fire OBS overlay alert
+    if (data.streamId) {
+      broadcastAlert(data.streamId, 'tip', {
+        username: fromUsername,
+        amount:   data.amount,
+        message:  data.message,
+      });
+    }
 
     // Notify the recipient
     await prisma.notification.create({
