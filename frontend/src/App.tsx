@@ -26,6 +26,7 @@ import WorkspaceAnalytics from './pages/workspace/WorkspaceAnalytics';
 import WorkspaceContent from './pages/workspace/WorkspaceContent';
 import EmbedPlayer from './pages/EmbedPlayer';
 import AlertOverlay from './pages/AlertOverlay';
+import PublicShell from './components/PublicShell';
 
 function OnboardingGuard({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
@@ -104,7 +105,11 @@ function App() {
       {/* OBS browser-source alert overlay — transparent bg, no auth needed */}
       <Route path="/alerts/:viewKey" element={<AlertOverlay />} />
 
-      {/* Public profile and discover — accessible without login when inside layout */}
+      {/* Signed-out visitors can watch public rooms and browse Discover */}
+      {!isAuthenticated && <Route path="/streams/:id" element={<PublicShell><StreamView /></PublicShell>} />}
+      {!isAuthenticated && <Route path="/discover" element={<PublicShell><Discover /></PublicShell>} />}
+
+      {/* Signed-in app */}
       <Route
         element={
           isAuthenticated

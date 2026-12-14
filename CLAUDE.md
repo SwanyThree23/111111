@@ -207,7 +207,7 @@ HLS_RELAY=true              # optional — relay public streams to nginx 'hls' a
 - WHEP "backed by LiveKit" is unverified (LiveKit has no generic WHEP endpoint); nginx-rtmp image `tiangolo/nginx-rtmp` build untested here
 - Viewer polls / scoreboard poll every 4s (not live push)
 - Kick chat ingestion not built (no public API; needs the undocumented chatroom lookup)
-- `/streams/:id` is behind login; only `/embed/:viewKey` is public for outsiders
+- Signed-out visitors can open `/streams/:id` (public rooms) and `/discover` inside `PublicShell`; chat/tips/raise-hand still need login (no sign-in prompt on the chat box yet). `/embed/:viewKey` stays the lightweight public player
 - 10-minute video posts not built
 
 ## Conventions

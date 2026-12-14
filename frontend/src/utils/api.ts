@@ -14,6 +14,8 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    // Signed-out visitors (public stream pages) get silent failures instead of redirects/toasts
+    if (error.response && error.response.status === 401 && !localStorage.getItem('token')) return Promise.reject(error);
     if (error.response) {
       const msg = error.response.data?.error || 'An error occurred';
       if (error.response.status === 401) { localStorage.removeItem('token'); window.location.href = '/login'; }
