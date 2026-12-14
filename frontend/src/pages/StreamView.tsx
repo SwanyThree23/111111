@@ -120,7 +120,7 @@ export default function StreamView() {
   };
 
   const initHLS = useCallback((s: Stream) => {
-    const hlsUrl = `https://seewhylive.online/hls/${s.streamKey}/index.m3u8`;
+    const hlsUrl = `https://seewhylive.online/hls/${s.viewKey}/index.m3u8`;
     const vid = videoRef.current;
     if (!vid) return;
     import('hls.js').then(({ default: Hls }) => {

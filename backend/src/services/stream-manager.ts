@@ -50,16 +50,18 @@ class StreamManager {
 
     const inputUrl = `rtmp://localhost:1935/live/${stream.streamKey}`;
 
-    const command = ffmpeg(inputUrl)
-      .inputOptions(['-re'])
-      .videoCodec('copy')
-      .audioCodec('copy')
-      .format('flv');
+    const command = ffmpeg(inputUrl).inputOptions(['-re']);
+
+    // ffmpeg options are per-output: each output needs its own copy flags,
+    // otherwise every output after the first gets re-encoded.
+    const addOutput = (url: string) => command.output(url).format('flv').videoCodec('copy').audioCodec('copy');
 
     // Output to each decrypted destination URL
-    destUrls.forEach((dest) => {
-      command.output(dest);
-    });
+    destUrls.forEach((dest) => addOutput(dest));
+
+    // Public HLS copy, keyed by the public viewKey (never the secret publish key).
+    // Opt-in: the nginx 'hls' app must exist first, or ffmpeg fails every output.
+    if (stream.isPublic && process.env.HLS_RELAY === 'true') addOutput(`rtmp://localhost:1935/hls/${stream.viewKey}`);
 
     await prisma.stream.update({
       where: { id: streamId },
