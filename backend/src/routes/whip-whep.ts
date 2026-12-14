@@ -34,6 +34,7 @@ router.post('/:streamKey', async (req: Request, res: Response): Promise<void> =>
 
   const stream = await prisma.stream.findFirst({
     where: { streamKey },
+    orderBy: { createdAt: 'desc' },
     select: { id: true, userId: true, title: true, isLive: true, status: true },
   });
 
@@ -94,6 +95,7 @@ const whepRouter = Router();
 whepRouter.get('/:viewKey', async (req: Request, res: Response): Promise<void> => {
   const stream = await prisma.stream.findFirst({
     where: { viewKey: req.params.viewKey },
+    orderBy: { createdAt: 'desc' },
     select: { id: true, title: true, isLive: true, status: true, isPublic: true,
               user: { select: { username: true, avatar: true } } },
   });
@@ -117,6 +119,7 @@ whepRouter.get('/:viewKey', async (req: Request, res: Response): Promise<void> =
 whepRouter.post('/:viewKey', async (req: Request, res: Response): Promise<void> => {
   const stream = await prisma.stream.findFirst({
     where: { viewKey: req.params.viewKey, isPublic: true },
+    orderBy: { createdAt: 'desc' },
     select: { id: true, userId: true, isLive: true },
   });
 

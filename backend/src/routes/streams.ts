@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { z } from 'zod';
 import { prisma } from '../server';
 import { authenticateToken, optionalAuth, AuthRequest } from '../middleware/auth';
+import { getOrCreateUserKeys, rotateStreamKey } from '../utils/userKeys';
 import { streamManager } from '../services/stream-manager';
 import { startYouTubeChat, stopYouTubeChat } from '../services/chat-poller';
 import { logger } from '../config/logger';
@@ -93,30 +94,26 @@ router.delete('/api-keys/:keyId', authenticateToken, async (req: AuthRequest, re
   }
 });
 
-// GET /api/streams/my-key  — returns the authenticated user's most recent stream key + WHEP URL
+// GET /api/streams/my-key — the user's stable publish key + public view key
 router.get('/my-key', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const stream = await prisma.stream.findFirst({
-      where: { userId: req.user!.id },
-      orderBy: { createdAt: 'desc' },
-      select: { streamKey: true, viewKey: true },
-    });
-
-    if (!stream) {
-      // No stream yet — generate a placeholder key so OBS can be configured
-      const placeholderKey = 'sk_' + req.user!.id.slice(-8) + '_' + Math.random().toString(36).slice(2, 10).toUpperCase();
-      res.json({ streamKey: placeholderKey, viewKey: '', whepUrl: '' });
-      return;
-    }
-
-    // streamKey is the secret publish credential; only viewKey is safe to put in shared URLs
-    res.json({
-      streamKey: stream.streamKey,
-      viewKey: stream.viewKey,
-      whepUrl: `https://live.seewhy.live/whep/${stream.viewKey}`,
-    });
+    const { streamKey, viewKey } = await getOrCreateUserKeys(req.user!.id);
+    res.json({ streamKey, viewKey, whepUrl: `https://live.seewhy.live/whep/${viewKey}` });
   } catch (err) {
     logger.error('Get stream key error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/streams/rotate-key — new publish key (the view key stays so shared links keep working)
+router.post('/rotate-key', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const live = await prisma.stream.findFirst({ where: { userId: req.user!.id, isLive: true }, select: { id: true } });
+    if (live) { res.status(409).json({ error: 'End your live stream before rotating the key' }); return; }
+    await getOrCreateUserKeys(req.user!.id);
+    res.json({ streamKey: await rotateStreamKey(req.user!.id) });
+  } catch (err) {
+    logger.error('Rotate stream key error:', err);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -186,13 +183,14 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Pro
       }
     }
 
-    const streamKey = crypto.randomBytes(16).toString('hex');
+    const { streamKey, viewKey } = await getOrCreateUserKeys(req.user!.id);
     const stream = await prisma.stream.create({
       data: {
         userId:                req.user!.id,
         title:                 body.title,
         description:           body.description,
         streamKey,
+        viewKey,
         destinations:          body.destinations || [],
         scheduledAt:           body.scheduledAt ? new Date(body.scheduledAt) : undefined,
         isPublic:              body.isPublic ?? false,
