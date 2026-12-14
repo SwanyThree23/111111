@@ -1,3 +1,4 @@
+import { TWITCH_CHANNEL_RE, startTwitchChat, stopTwitchChat } from '../services/twitch-chat';
 import { Router, Response, NextFunction } from 'express';
 import { prisma } from '../server';
 import { authenticateToken, AuthRequest } from '../middleware/auth';
@@ -92,17 +93,32 @@ router.post('/:streamId/sources', authenticateToken, async (req: AuthRequest, re
     const stream = await prisma.stream.findFirst({ where: { id: req.params.streamId, userId: caller.id } });
     if (!stream) return res.status(403).json({ error: 'Forbidden' });
 
-    const { youtubeHandle, twitchChannel, kickChannel } = req.body as {
-      youtubeHandle?: string; twitchChannel?: string; kickChannel?: string;
+    const body = req.body as { youtubeHandle?: string; twitchChannel?: string; kickChannel?: string };
+    const clean = (v: unknown, re: RegExp, strip: RegExp): string | null | undefined => {
+      if (v === undefined) return undefined;
+      const t = String(v).trim().replace(strip, '');
+      return t === '' ? null : re.test(t) ? t : undefined;
     };
-    await prisma.stream.update({
+    const youtubeHandle = clean(body.youtubeHandle, /^[A-Za-z0-9._-]{1,60}$/, /^@/);
+    const twitchChannel = clean(body.twitchChannel, TWITCH_CHANNEL_RE, /^[#@]/);
+    const kickChannel   = clean(body.kickChannel,   /^[A-Za-z0-9_-]{1,40}$/, /^[#@]/);
+    if ((body.twitchChannel !== undefined && twitchChannel === undefined)
+     || (body.youtubeHandle !== undefined && youtubeHandle === undefined)
+     || (body.kickChannel   !== undefined && kickChannel   === undefined)) {
+      return res.status(400).json({ error: 'Invalid channel name' });
+    }
+    const updated = await prisma.stream.update({
       where: { id: req.params.streamId },
       data: {
-        youtubeHandle: youtubeHandle ?? stream.youtubeHandle,
-        twitchChannel: twitchChannel ?? stream.twitchChannel,
-        kickChannel:   kickChannel   ?? stream.kickChannel,
+        ...(youtubeHandle !== undefined && { youtubeHandle }),
+        ...(twitchChannel !== undefined && { twitchChannel }),
+        ...(kickChannel   !== undefined && { kickChannel }),
       },
     });
+    if (stream.isLive && twitchChannel !== undefined) {
+      stopTwitchChat(stream.id);
+      if (updated.twitchChannel) startTwitchChat(stream.id, updated.twitchChannel);
+    }
     res.json({ ok: true });
   } catch (err) { next(err); }
 });
