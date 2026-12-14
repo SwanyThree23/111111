@@ -86,6 +86,12 @@ Dark-first. No light mode.
 - RecordingsPanel: grouped by guest, presigned download URLs
 - GuestRecording Prisma model with S3 key index
 
+### HLS playback
+- nginx `hls` app (`streaming/nginx-rtmp/nginx.conf`): publish/play only from localhost; serves `/hls/<viewKey>/index.m3u8` on :8080 (route `/hls/` to it in the reverse proxy)
+- Backend relay adds an HLS output keyed by `viewKey` when `HLS_RELAY=true` and the stream is public. ffmpeg options are set per output (they used to be set once, so only the first destination got `-c copy`)
+- `/stat` and `/control` are localhost-only
+- Verified with real nginx + rtmp module + ffmpeg: viewKey URL serves valid HLS, secret key URL 404s, non-local publish denied
+
 ### Embed & Overlay
 - EmbedPlayer (`/embed/:viewKey`): public WHEP iframe, postMessage API
 - AlertOverlay (`/alerts/:viewKey`; resolves viewKey → streamId via `GET /api/embed/:viewKey/info`): OBS browser-source, animated alert queue
@@ -164,6 +170,7 @@ LIVEKIT_HOST / API_KEY / SECRET
 STRIPE_SECRET_KEY / WEBHOOK_SECRET
 AWS_ACCESS_KEY_ID / SECRET_ACCESS_KEY / S3_BUCKET
 YOUTUBE_API_KEY             # optional — enables Live Chat polling
+HLS_RELAY=true              # optional — relay public streams to nginx 'hls' app (deploy the new nginx image first)
 ```
 
 ## Known gaps / not yet wired
@@ -174,7 +181,6 @@ YOUTUBE_API_KEY             # optional — enables Live Chat polling
 - Stage approval doesn't yet auto-move guest into LiveKit room
 - Viewer polls / scoreboard poll every 4s (not live push)
 - Kick chat ingestion not built (no public API; needs the undocumented chatroom lookup)
-- StreamView HLS URL is built from streamKey (exposes publish key to viewers; hidden for non-owners so currently broken for them)
 - `/streams/:id` is behind login; only `/embed/:viewKey` is public for outsiders
 - 10-minute video posts not built
 

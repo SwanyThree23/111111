@@ -18,6 +18,7 @@ export interface Stream {
   title: string;
   description?: string;
   streamKey: string;
+  viewKey: string;
   destinations: string[];
   status: StreamStatus;
   isLive: boolean;
