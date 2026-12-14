@@ -54,7 +54,8 @@ Dark-first. No light mode.
 - Stream destination keys: encrypted AES-256-GCM server-side (`backend/src/utils/encrypt.ts`). Never return `streamKeyEnc` in API responses.
 - Do not copy VDO.Ninja source code. Take ideas only.
 - Keys stay server-side; guests never see them.
-- `Stream.streamKey` is the SECRET publish credential (RTMP key, WHIP bearer). Never put it in a shareable URL. Public embed/WHEP/alert URLs use `Stream.viewKey`.
+- Keys live on `User` (`streamKey`, `viewKey`) and are copied onto each new Stream, so OBS and overlay URLs stay stable. Key lookups use the newest matching stream (`orderBy createdAt desc`). `POST /api/streams/rotate-key` rotates only the publish key (blocked while live).
+- `streamKey` is the SECRET publish credential (RTMP key, WHIP bearer). Never put it in a shareable URL. Public embed/WHEP/alert URLs use `Stream.viewKey`.
 
 ## What's been built
 
@@ -171,7 +172,6 @@ YOUTUBE_API_KEY             # optional — enables Live Chat polling
 - Stage approval doesn't yet auto-move guest into LiveKit room
 - Viewer polls / scoreboard poll every 4s (not live push)
 - Twitch/Kick chat polling not yet built (YouTube only)
-- Each Go Live creates a new Stream with new streamKey/viewKey, so OBS key and overlay URLs change per stream. Fix: stable per-user keys.
 - StreamView HLS URL is built from streamKey (exposes publish key to viewers; hidden for non-owners so currently broken for them)
 - `/streams/:id` is behind login; only `/embed/:viewKey` is public for outsiders
 - 10-minute video posts not built

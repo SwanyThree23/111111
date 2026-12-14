@@ -10,7 +10,7 @@ const LK_URL        = process.env.LIVEKIT_URL        || '';
 
 // GET /api/embed/:viewKey/info — resolves a public viewKey to a streamId (works before going live; used by the alert overlay)
 router.get('/:viewKey/info', async (req: Request, res: Response) => {
-  const stream = await prisma.stream.findUnique({ where: { viewKey: req.params.viewKey }, select: { id: true } });
+  const stream = await prisma.stream.findFirst({ where: { viewKey: req.params.viewKey }, orderBy: { createdAt: 'desc' }, select: { id: true } });
   if (!stream) return res.status(404).json({ error: 'Stream not found' });
   res.json({ streamId: stream.id });
 });
@@ -20,7 +20,7 @@ router.get('/:viewKey/info', async (req: Request, res: Response) => {
 router.get('/:viewKey', async (req: Request, res: Response) => {
   const { viewKey } = req.params;
 
-  const stream = await prisma.stream.findUnique({ where: { viewKey } });
+  const stream = await prisma.stream.findFirst({ where: { viewKey }, orderBy: { createdAt: 'desc' } });
   if (!stream || !stream.isPublic || !stream.isLive) {
     return res.status(404).json({ error: stream && stream.isPublic ? 'Stream is not live' : 'Stream not found' });
   }
