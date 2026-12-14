@@ -3,9 +3,9 @@ import api from '@/utils/api';
 
 export interface CrewMember {
   requestId: string; userId: string; username: string; avatar: string | null; slotId: string | null;
-  relayEnabled: boolean; platforms: string[]; followers: number; latency: number[];
+  pinned?: boolean; relayEnabled: boolean; platforms: string[]; followers: number; latency: number[];
 }
-export interface CrewData { crew: CrewMember[]; totalReach: number; guestChannels: number }
+export interface CrewData { hostFirst?: boolean; crew: CrewMember[]; totalReach: number; guestChannels: number }
 
 // Host-side: on-stage guests in stage order. Polls every 5s and refreshes on relevant WS events.
 export function useCrew(streamId: string | null | undefined, wsLastMsg?: any) {

@@ -19,6 +19,7 @@ import { useBreakpoint } from '@/hooks/useBreakpoint';
 import SlidingTabs from '@/components/SlidingTabs';
 import GuestSpotlight from '@/components/GuestSpotlight';
 import CostreamCards from '@/components/CostreamCards';
+import LineupStrip from '@/components/LineupStrip';
 import GuestCrewPanel from '@/components/GuestCrewPanel';
 import GuestDestinationsCard from '@/components/GuestDestinationsCard';
 import StageQueue from '@/components/StageQueue';
@@ -198,6 +199,11 @@ export default function StreamView() {
   const isLive = stream ? (stream.isLive || stream.status === 'LIVE' || stream.status === 'STARTING') : false;
   const isOwner = stream?.userId === user?.id;
   const ownerMobile = isOwner && isMobile;
+  // Ingest status for the Studio tab: LIVE ok, STARTING = armed but no encoder publishing, ERROR = relay failed
+  const ingestDot: { dot?: 'ok' | 'warn' | 'bad'; dotLabel?: string } =
+    stream?.status === 'LIVE' ? { dot: 'ok', dotLabel: 'Encoder connected, live' }
+    : stream?.status === 'STARTING' ? { dot: 'warn', dotLabel: 'Waiting for your encoder to publish' }
+    : stream?.status === 'ERROR' ? { dot: 'bad', dotLabel: 'Relay error, check your encoder and destinations' } : {};
 
   // The socket subscribes before the stream loads, so ask the server to verify us as host once we know we own it.
   useEffect(() => {
@@ -255,7 +261,7 @@ export default function StreamView() {
       )}
 
       {/* ── MAIN CONTENT ────────────────────────────────────────── */}
-      <SlidingTabs disabled={!ownerMobile} tabs={[{ id: 'watch', label: 'Watch' }, { id: 'studio', label: 'Studio' }] as const}
+      <SlidingTabs disabled={!ownerMobile} tabs={[{ id: 'watch', label: 'Watch' }, { id: 'studio', label: 'Studio', ...ingestDot }] as const}
         active={mobileTab} onChange={setMobileTab}>
       {ownerMobile && mobileTab === 'studio' && id && (
         <div className="p-3 space-y-3 pb-28">
@@ -388,7 +394,7 @@ export default function StreamView() {
             </div>
           )}
 
-          {id && <div className="px-3 sm:px-4 pt-3"><CostreamCards streamId={id} wsLastMsg={stageMsg} /></div>}
+          {id && <div className="px-3 sm:px-4 pt-3 space-y-3"><LineupStrip streamId={id} wsLastMsg={stageMsg} /><CostreamCards streamId={id} wsLastMsg={stageMsg} /></div>}
 
           {/* ── LOWER AREA: metrics + stream key (owner only) ──── */}
           <div className="p-3 sm:p-6 space-y-4 flex-1">

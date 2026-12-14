@@ -91,6 +91,10 @@ Dark-first. No light mode.
 - Studio: `GuestCrewPanel` (Guests tab; drag or arrows to set stage order via `PUT /stage/:id/order`, mute via `host_control`, remove, latency history from `GET /stage/:id/crew`). Latency is WebSocket ping RTT per guest (connection latency to our server, sampled every 5s, last 30), not media latency
 - Green room: `GuestStagePanel` lists the user's saved platforms and states they go live only after approval + opt-in. Phone: owner's StreamView has Watch/Studio `SlidingTabs` with swipe
 
+- Schedule: `GET /streams/schedule` (rooms + expected guests = pending/approved stage requests), `GET /streams/schedule.ics` (iCalendar, 1h events), reschedule via `PATCH /streams/:id {scheduledAt}` (409 once a room has started). `SchedulePanel` (studio Schedule tab, press S): month view with hover/tap preview, pointer-drag a room's dot to another day (keeps time of day), month/year jump, "starting in" chips (pulse in the final hour). `NextRoomStrip` on pre-live Go Live
+- Stage order: guests can be pinned (`PUT /stage/:id/pin`, pinned sort first); host tile is first unless `Stream.hostFirst` is turned off (`PUT /streams/:id/host-first`). Viewers see the order in `LineupStrip` (`GET /stage/:id/lineup`)
+- `KeyAgeRing`: ADVISORY key age (`User.streamKeyIssuedAt`, `STREAM_KEY_ROTATE_DAYS`, default 90). The publish key does NOT expire; re-minting (`POST /streams/rotate-key`) invalidates the old key immediately. Existing users' age starts at migration time. Studio tab shows an ingest status dot (LIVE green / STARTING amber = no encoder / ERROR red)
+
 ### RTMP ingest lifecycle
 - nginx `on_publish` / `on_publish_done` hooks call `POST /api/rtmp/*?token=$RTMP_HOOK_TOKEN`; unknown keys are rejected at ingest. Hooks are disabled (403) until `RTMP_HOOK_TOKEN` is set. nginx.conf is a template filled by `entrypoint.sh`
 - `startStream` only arms (STARTING); the relay launches when the encoder publishes; LIVE is set on the first ffmpeg progress frame; encoder drop returns to STARTING (OBS may reconnect); relay errors retry 3x then ERROR; boot reconciles stale rows

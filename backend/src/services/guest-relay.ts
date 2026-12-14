@@ -128,7 +128,7 @@ export interface CostreamCard {
 export async function getCostreams(streamId: string, onlyActive = true): Promise<CostreamCard[]> {
   const rows = await prisma.stageRequest.findMany({
     where: { streamId, status: 'approved', relayEnabled: true, userId: { not: null } },
-    orderBy: [{ position: 'asc' }, { requestedAt: 'asc' }],
+    orderBy: [{ pinned: 'desc' }, { position: 'asc' }, { requestedAt: 'asc' }],
     include: { user: { select: { id: true, username: true, avatar: true,
       streamDestinations: { where: { isActive: true }, select: { platform: true, channelUrl: true, followers: true } } } } },
   });

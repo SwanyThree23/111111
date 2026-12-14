@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { GripVertical, ChevronUp, ChevronDown, MicOff, Mic, UserMinus, Radio } from 'lucide-react';
+import { GripVertical, ChevronUp, ChevronDown, MicOff, Mic, UserMinus, Radio, Pin, PinOff, Lock, Unlock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '@/utils/api';
 import { useCrew, fmtReach, CrewMember } from '@/hooks/useCrew';
@@ -21,7 +21,7 @@ const latColor = (ms: number | null) => ms === null ? 'text-white/30' : ms < 100
 
 // Host guest panel: drag (or use arrows) to set stage order, mute, remove, connection latency history.
 export default function GuestCrewPanel({ streamId, wsSend, wsLastMsg }: Props) {
-  const { crew, totalReach, guestChannels, setCrew, reload } = useCrew(streamId, wsLastMsg);
+  const { crew, totalReach, guestChannels, hostFirst, setCrew, reload } = useCrew(streamId, wsLastMsg);
   const [muted, setMuted] = useState<Record<string, boolean>>({});
   const dragId = useRef<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
@@ -40,6 +40,14 @@ export default function GuestCrewPanel({ streamId, wsSend, wsLastMsg }: Props) {
     wsSend({ type: 'host_control', streamId, targetUserId: c.userId, action: next ? 'mute' : 'unmute' });
     setMuted((m) => ({ ...m, [c.userId]: next }));
   };
+  const togglePin = async (c: CrewMember) => {
+    try { await api.put(`/stage/${streamId}/pin`, { requestId: c.requestId, pinned: !c.pinned }); reload(); }
+    catch { toast.error('Could not pin'); }
+  };
+  const toggleHostFirst = async () => {
+    try { await api.put(`/streams/${streamId}/host-first`, { enabled: !(hostFirst ?? true) }); reload(); }
+    catch { toast.error('Could not update'); }
+  };
   const remove = async (c: CrewMember) => {
     try { await api.delete(`/stage/${c.requestId}`); toast(`${c.username} removed from stage`); reload(); }
     catch { toast.error('Could not remove guest'); }
@@ -56,6 +64,14 @@ export default function GuestCrewPanel({ streamId, wsSend, wsLastMsg }: Props) {
         )}
       </div>
       {crew.length === 0 && <p className="text-[11px] font-mono text-white/25">No guests on stage. Bring someone up from the Queue tab.</p>}
+      <div className="flex items-center gap-2 rounded-xl border border-gold/30 bg-gold/5 px-2.5 py-2">
+        <span className="w-5 text-center text-[10px] font-mono text-gold">{(hostFirst ?? true) ? 1 : '—'}</span>
+        <span className="flex-1 text-sm text-white/90">You (host tile)</span>
+        <button onClick={toggleHostFirst} aria-pressed={hostFirst ?? true} aria-label={(hostFirst ?? true) ? 'Unlock host tile from first position' : 'Lock host tile first'}
+          className={`min-h-[36px] px-2 flex items-center gap-1 rounded-lg border text-[10px] font-mono ${(hostFirst ?? true) ? 'bg-gold/15 border-gold/40 text-gold' : 'bg-white/5 border-white/10 text-white/50'}`}>
+          {(hostFirst ?? true) ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />} {(hostFirst ?? true) ? 'Pinned first' : 'Pin first'}
+        </button>
+      </div>
       <ul className="space-y-1.5" role="list">
         {crew.map((c, i) => {
           const ms = lat(c.latency);
@@ -91,6 +107,10 @@ export default function GuestCrewPanel({ streamId, wsSend, wsLastMsg }: Props) {
                   <Sparkline values={c.latency} />{ms === null ? '—' : `${ms}ms`}
                 </span>
                 <div className="ml-auto flex gap-1.5">
+                  <button onClick={() => togglePin(c)} aria-pressed={!!c.pinned} aria-label={c.pinned ? `Unpin ${c.username}` : `Pin ${c.username} to top`}
+                    className={`min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border ${c.pinned ? 'bg-gold/15 border-gold/40 text-gold' : 'bg-white/5 border-white/10 text-white/50'}`}>
+                    {c.pinned ? <Pin className="w-4 h-4" /> : <PinOff className="w-4 h-4" />}
+                  </button>
                   <button onClick={() => toggleMute(c)} aria-pressed={!!muted[c.userId]}
                     className={`min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border ${muted[c.userId] ? 'bg-red-900/40 border-red-700/40 text-red-300' : 'bg-white/5 border-white/10 text-white/50'}`}
                     aria-label={muted[c.userId] ? `Unmute ${c.username}` : `Mute ${c.username}`}>

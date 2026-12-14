@@ -24,6 +24,9 @@ import StageQueue from '@/components/StageQueue';
 import ResponsiveTabs from '@/components/ResponsiveTabs';
 import GuestDestinationsCard from '@/components/GuestDestinationsCard';
 import GuestCrewPanel from '@/components/GuestCrewPanel';
+import SchedulePanel from '@/components/SchedulePanel';
+import NextRoomStrip from '@/components/NextRoomStrip';
+import KeyAgeRing from '@/components/KeyAgeRing';
 import { useCrew, fmtReach } from '@/hooks/useCrew';
 import HostControlsPanel from '@/components/HostControlsPanel';
 import BackstageRoom, { BackstageSessionItem } from '@/components/BackstageRoom';
@@ -104,6 +107,8 @@ export default function GoLive() {
   const [quality,  setQuality]  = useState<'1080p' | '720p' | '480p'>('1080p');
   const [showSettings, setShowSettings] = useState(false);
   const [streamKey, setStreamKey] = useState('');
+  const [keyIssuedAt, setKeyIssuedAt] = useState<string | undefined>();
+  const [rotateAfterDays, setRotateAfterDays] = useState(90);
   const [viewKey, setViewKey] = useState('');
   const [whepUrl,   setWhepUrl]   = useState('');
   const [keyLoading, setKeyLoading] = useState(true);
@@ -120,7 +125,7 @@ export default function GoLive() {
   const [duration, setDuration] = useState(0);
   const [liveStats, setLiveStats] = useState({ viewers: 0, bitrate: 0, fps: 30 });
   const durationRef = useRef<ReturnType<typeof setInterval>>();
-  const [sidebarTab, setSidebarTab] = useState<'chat' | 'queue' | 'crew' | 'backstage' | 'controls' | 'recordings'>('chat');
+  const [sidebarTab, setSidebarTab] = useState<'chat' | 'queue' | 'crew' | 'schedule' | 'backstage' | 'controls' | 'recordings'>('chat');
 
   // ── Watch Party YouTube slot state ───────────────────────────
   const [ytPlayStates, setYtPlayStates] = useState<Record<string, boolean>>({});
@@ -148,6 +153,8 @@ export default function GoLive() {
           fps:     msg.data?.fps ?? 30,
         });
       }
+      // Arrival toast: a guest was brought on stage (relay start re-sends the spotlight with channels, so skip those)
+      if (msg.type === 'guest_spotlight' && msg.data && (msg.data.channels?.length ?? 0) === 0) toast(`${msg.data.name} joined the stage`, { icon: '🎤' });
       // Switch to queue tab when a new stage request arrives
       if (msg.type === 'stage_request_new') setSidebarTab('queue');
       // Switch to backstage tab when a guest joins backstage
@@ -195,6 +202,8 @@ export default function GoLive() {
       setStreamKey(res.data.streamKey || '');
       setViewKey(res.data.viewKey || '');
       setWhepUrl(res.data.whepUrl || '');
+      setKeyIssuedAt(res.data.issuedAt);
+      if (res.data.rotateAfterDays) setRotateAfterDays(res.data.rotateAfterDays);
     } catch {
       setStreamKey('');
     } finally {
@@ -343,6 +352,19 @@ export default function GoLive() {
   };
 
   // ── Stage queue handlers ─────────────────────────────────────
+  // Press S in the studio to jump to the Schedule tab (ignored while typing)
+  useEffect(() => {
+    if (!isLive) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.key.toLowerCase() !== 's' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+      setSidebarTab('schedule');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isLive]);
+
   const crewInfo = useCrew(isLive ? currentStreamId : null, wsLastMsg);
   const availableSlots = panelSlots.filter((s) => s.type === 'empty').map((s) => s.id);
 
@@ -623,6 +645,7 @@ export default function GoLive() {
                 { id: 'chat', label: 'Chat' },
                 { id: 'queue', label: 'Queue' },
                 { id: 'crew', label: 'Guests' },
+                { id: 'schedule', label: 'Schedule' },
                 { id: 'backstage', label: 'Backstage' },
                 { id: 'controls', label: 'Controls' },
                 { id: 'recordings', label: 'Recs' },
@@ -652,6 +675,8 @@ export default function GoLive() {
               {sidebarTab === 'crew' && currentStreamId && (
                 <GuestCrewPanel streamId={currentStreamId} wsSend={wsSend} wsLastMsg={wsLastMsg} />
               )}
+
+              {sidebarTab === 'schedule' && <SchedulePanel />}
 
               {sidebarTab === 'backstage' && currentStreamId && (
                 <BackstageRoom
@@ -845,6 +870,7 @@ export default function GoLive() {
       </div>
 
       <div className="max-w-7xl mx-auto p-3 xs:p-4 sm:p-6 pb-24">
+        <div className="mb-4"><NextRoomStrip /></div>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6">
 
           {/* LEFT COLUMN */}
@@ -927,7 +953,10 @@ export default function GoLive() {
                   </div>
                 </div>
                 <div>
-                  <p className="text-xs font-mono text-white/40 mb-1.5">Stream Key</p>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <p className="text-xs font-mono text-white/40">Stream Key</p>
+                    <KeyAgeRing issuedAt={keyIssuedAt} rotateAfterDays={rotateAfterDays} onRotated={(k, at) => { setStreamKey(k); setKeyIssuedAt(at); }} />
+                  </div>
                   <div className="flex gap-2">
                     <div className="relative flex-1">
                       {keyLoading ? (

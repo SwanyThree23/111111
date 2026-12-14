@@ -6,6 +6,7 @@ import { authenticateToken, optionalAuth, AuthRequest } from '../middleware/auth
 import { getOrCreateUserKeys, rotateStreamKey } from '../utils/userKeys';
 import { streamManager } from '../services/stream-manager';
 import { syncGuestRelays, guestChannelCounts } from '../services/guest-relay';
+import { broadcastStageOrder } from '../websocket';
 import { startYouTubeChat, stopYouTubeChat } from '../services/chat-poller';
 import { startTwitchChat, stopTwitchChat } from '../services/twitch-chat';
 import { logger } from '../config/logger';
@@ -97,11 +98,81 @@ router.delete('/api-keys/:keyId', authenticateToken, async (req: AuthRequest, re
   }
 });
 
+// ── Schedule ───────────────────────────────────────────────────────────────
+// GET /api/streams/schedule — the host's scheduled rooms with expected guests (pending/approved stage requests)
+router.get('/schedule', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const rooms = await prisma.stream.findMany({
+      where: { userId: req.user!.id, scheduledAt: { not: null }, status: { in: ['IDLE', 'STARTING', 'LIVE'] } },
+      orderBy: { scheduledAt: 'asc' },
+      take: 500,
+      select: {
+        id: true, title: true, scheduledAt: true, status: true,
+        stageRequests: {
+          where: { status: { in: ['pending', 'approved'] } }, orderBy: { requestedAt: 'asc' }, take: 8,
+          select: { id: true, status: true, guestName: true, user: { select: { avatar: true } } },
+        },
+      },
+    });
+    res.json({ rooms });
+  } catch (err) {
+    logger.error('Schedule error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+const icsEscape = (t: string) => t.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+const icsDate = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+
+// GET /api/streams/schedule.ics — upcoming rooms as an iCalendar file
+router.get('/schedule.ics', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const rooms = await prisma.stream.findMany({
+      where: { userId: req.user!.id, scheduledAt: { gte: new Date(Date.now() - 3600_000) }, status: 'IDLE' },
+      orderBy: { scheduledAt: 'asc' }, take: 200, select: { id: true, title: true, description: true, scheduledAt: true },
+    });
+    const base = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const now = icsDate(new Date());
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SeeWhy LIVE//Schedule//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+    for (const r of rooms) {
+      const start = r.scheduledAt!;
+      lines.push('BEGIN:VEVENT', `UID:${r.id}@seewhy.live`, `DTSTAMP:${now}`, `DTSTART:${icsDate(start)}`,
+        `DTEND:${icsDate(new Date(start.getTime() + 3600_000))}`, `SUMMARY:${icsEscape(r.title)}`,
+        ...(r.description ? [`DESCRIPTION:${icsEscape(r.description.slice(0, 500))}`] : []),
+        `URL:${base}/streams/${r.id}`, 'END:VEVENT');
+    }
+    lines.push('END:VCALENDAR');
+    res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="seewhy-schedule.ics"');
+    res.send(lines.join('\r\n') + '\r\n');
+  } catch (err) {
+    logger.error('ICS error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// PUT /api/streams/:id/host-first — keep the host's own tile first in the stage order
+router.put('/:id/host-first', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    if (typeof req.body?.enabled !== 'boolean') { res.status(400).json({ error: 'enabled must be boolean' }); return; }
+    const r = await prisma.stream.updateMany({ where: { id: req.params.id, userId: req.user!.id }, data: { hostFirst: req.body.enabled } });
+    if (!r.count) { res.status(404).json({ error: 'Stream not found' }); return; }
+    broadcastStageOrder(req.params.id, []);
+    res.json({ hostFirst: req.body.enabled });
+  } catch (err) {
+    logger.error('Host first error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 // GET /api/streams/my-key — the user's stable publish key + public view key
 router.get('/my-key', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { streamKey, viewKey } = await getOrCreateUserKeys(req.user!.id);
-    res.json({ streamKey, viewKey, whepUrl: `https://live.seewhy.live/whep/${viewKey}` });
+    const u = await prisma.user.findUnique({ where: { id: req.user!.id }, select: { streamKeyIssuedAt: true } });
+    // Advisory only: the key does not expire. This is how old it is vs. the recommended rotation interval.
+    const rotateAfterDays = Number(process.env.STREAM_KEY_ROTATE_DAYS) || 90;
+    res.json({ streamKey, viewKey, whepUrl: `https://live.seewhy.live/whep/${viewKey}`, issuedAt: u?.streamKeyIssuedAt, rotateAfterDays });
   } catch (err) {
     logger.error('Get stream key error:', err);
     res.status(500).json({ error: 'Internal server error' });
@@ -231,6 +302,10 @@ router.patch('/:id', authenticateToken, async (req: AuthRequest, res: Response):
       paywallPreviewSeconds: z.number().int().min(0).optional(),
     });
     const body = schema.parse(req.body);
+    if (body.scheduledAt !== undefined && existing.status !== 'IDLE') {
+      res.status(409).json({ error: 'Only rooms that have not started can be rescheduled' });
+      return;
+    }
 
     const stream = await prisma.stream.update({
       where: { id: req.params.id },

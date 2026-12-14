@@ -44,8 +44,8 @@ export default function BottomTabBar() {
             );
           }
           return (
-            <Link key={tab.name} to={tab.href} className="flex-1 flex flex-col items-center justify-center py-3 gap-1 transition-colors">
-              <tab.icon className={`w-5 h-5 transition-colors ${active ? 'text-gold' : 'text-white/30'}`} />
+            <Link key={tab.name} to={tab.href} onClick={() => { try { navigator.vibrate?.(6); } catch { /* unsupported */ } }} className="flex-1 flex flex-col items-center justify-center py-3 gap-1 transition-colors min-h-[56px]">
+              <tab.icon key={active ? 'on' : 'off'} className={`w-5 h-5 transition-colors ${active ? 'text-gold tab-bump' : 'text-white/30'}`} />
               <span className={`text-[10px] font-mono transition-colors ${active ? 'text-gold' : 'text-white/30'}`}>{tab.name}</span>
             </Link>
           );
@@ -84,8 +84,8 @@ export default function BottomTabBar() {
           );
         }
         return (
-          <Link key={tab.name} to={tab.href} className="flex-1 flex flex-col items-center justify-center py-3 gap-1 transition-colors">
-            <tab.icon className={`w-5 h-5 transition-colors ${active ? 'text-gold' : 'text-white/30'}`} />
+          <Link key={tab.name} to={tab.href} onClick={() => { try { navigator.vibrate?.(6); } catch { /* unsupported */ } }} className="flex-1 flex flex-col items-center justify-center py-3 gap-1 transition-colors min-h-[56px]">
+            <tab.icon key={active ? 'on' : 'off'} className={`w-5 h-5 transition-colors ${active ? 'text-gold tab-bump' : 'text-white/30'}`} />
             <span className={`text-[10px] font-mono transition-colors ${active ? 'text-gold' : 'text-white/30'}`}>{tab.name}</span>
           </Link>
         );

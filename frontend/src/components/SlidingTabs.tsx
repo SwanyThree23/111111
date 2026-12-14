@@ -1,7 +1,7 @@
 import { useSwipeTabs } from '@/hooks/useSwipeTabs';
 
 interface Props<T extends string> {
-  tabs: readonly { id: T; label: string }[];
+  tabs: readonly { id: T; label: string; dot?: 'ok' | 'warn' | 'bad' | null; dotLabel?: string }[];
   active: T;
   onChange: (id: T) => void;
   children: React.ReactNode;
@@ -22,6 +22,10 @@ export default function SlidingTabs<T extends string>({ tabs, active, onChange, 
           <button key={t.id} role="tab" aria-selected={t.id === active} onClick={() => onChange(t.id)}
             className={`relative z-10 flex-1 min-h-[44px] text-sm font-mono transition-colors ${t.id === active ? 'text-white' : 'text-white/45'}`}>
             {t.label}
+            {t.dot && (
+              <span role="status" aria-label={t.dotLabel} title={t.dotLabel}
+                className={`absolute top-2 right-[22%] w-2 h-2 rounded-full ${t.dot === 'ok' ? 'bg-green-400' : t.dot === 'warn' ? 'bg-amber-400 animate-pulse' : 'bg-red-500'}`} />
+            )}
           </button>
         ))}
       </div>

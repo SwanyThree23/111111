@@ -57,7 +57,7 @@ router.get('/:streamId/queue', authenticateToken, async (req: AuthRequest, res: 
 
     const queue = await prisma.stageRequest.findMany({
       where: { streamId: req.params.streamId, status: { in: ['pending', 'approved'] } },
-      orderBy: [{ position: 'asc' }, { requestedAt: 'asc' }],
+      orderBy: [{ pinned: 'desc' }, { position: 'asc' }, { requestedAt: 'asc' }],
       include: { user: { select: { id: true, username: true, avatar: true } } },
     });
 
@@ -208,15 +208,54 @@ router.get('/:streamId/costreams', authenticateToken, async (req: AuthRequest, r
   }
 });
 
+// PUT /api/stage/:streamId/pin — host pins a guest to the top of the stage order (or unpins)
+router.put('/:streamId/pin', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { requestId, pinned } = z.object({ requestId: z.string(), pinned: z.boolean() }).parse(req.body);
+    const stream = await prisma.stream.findUnique({ where: { id: req.params.streamId }, select: { userId: true } });
+    if (!stream) { res.status(404).json({ error: 'Stream not found' }); return; }
+    if (stream.userId !== req.user!.id) { res.status(403).json({ error: 'Forbidden' }); return; }
+    const r = await prisma.stageRequest.updateMany({ where: { id: requestId, streamId: req.params.streamId }, data: { pinned } });
+    if (!r.count) { res.status(404).json({ error: 'Request not found' }); return; }
+    broadcastStageOrder(req.params.streamId, []);
+    res.json({ ok: true });
+  } catch (err) {
+    logger.error('Stage pin error:', err);
+    res.status(400).json({ error: 'Invalid request' });
+  }
+});
+
+// GET /api/stage/:streamId/lineup — viewers: the on-stage order (host tile first if pinned), names and avatars only
+router.get('/:streamId/lineup', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const stream = await prisma.stream.findUnique({
+      where: { id: req.params.streamId },
+      select: { hostFirst: true, user: { select: { id: true, username: true, avatar: true } } },
+    });
+    if (!stream) { res.status(404).json({ error: 'Stream not found' }); return; }
+    const rows = await prisma.stageRequest.findMany({
+      where: { streamId: req.params.streamId, status: 'approved', userId: { not: null } },
+      orderBy: [{ pinned: 'desc' }, { position: 'asc' }, { requestedAt: 'asc' }],
+      include: { user: { select: { id: true, username: true, avatar: true } } },
+    });
+    const guests = rows.filter((r) => r.user).map((r) => ({ userId: r.user!.id, username: r.user!.username, avatar: r.user!.avatar, pinned: r.pinned, isHost: false }));
+    const host = { userId: stream.user.id, username: stream.user.username, avatar: stream.user.avatar, pinned: stream.hostFirst, isHost: true };
+    res.json({ lineup: stream.hostFirst ? [host, ...guests] : [...guests, host] });
+  } catch (err) {
+    logger.error('Lineup error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 // GET /api/stage/:streamId/crew — host: on-stage guests in stage order with relay state, reach and connection latency
 router.get('/:streamId/crew', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const stream = await prisma.stream.findUnique({ where: { id: req.params.streamId }, select: { userId: true } });
+    const stream = await prisma.stream.findUnique({ where: { id: req.params.streamId }, select: { userId: true, hostFirst: true } });
     if (!stream) { res.status(404).json({ error: 'Stream not found' }); return; }
     if (stream.userId !== req.user!.id) { res.status(403).json({ error: 'Forbidden' }); return; }
     const rows = await prisma.stageRequest.findMany({
       where: { streamId: req.params.streamId, status: 'approved' },
-      orderBy: [{ position: 'asc' }, { requestedAt: 'asc' }],
+      orderBy: [{ pinned: 'desc' }, { position: 'asc' }, { requestedAt: 'asc' }],
       include: { user: { select: { id: true, username: true, avatar: true,
         streamDestinations: { where: { isActive: true }, select: { platform: true, followers: true } } } } },
     });
@@ -228,12 +267,13 @@ router.get('/:streamId/crew', authenticateToken, async (req: AuthRequest, res: R
       username: r.user!.username,
       avatar: r.user!.avatar,
       slotId: r.slotId,
+      pinned: r.pinned,
       relayEnabled: r.relayEnabled,
       platforms: r.relayEnabled ? r.user!.streamDestinations.map((d) => d.platform) : [],
       followers: r.relayEnabled ? r.user!.streamDestinations.reduce((n, d) => n + (d.followers ?? 0), 0) : 0,
       latency: latency[r.user!.id] ?? [],
     }));
-    res.json({ crew, totalReach: crew.reduce((n, c) => n + c.followers, 0), guestChannels: crew.reduce((n, c) => n + c.platforms.length, 0) });
+    res.json({ hostFirst: stream.hostFirst, crew, totalReach: crew.reduce((n, c) => n + c.followers, 0), guestChannels: crew.reduce((n, c) => n + c.platforms.length, 0) });
   } catch (err) {
     logger.error('Crew error:', err);
     res.status(500).json({ error: 'Internal server error' });
