@@ -102,7 +102,7 @@ export default function Onboarding() {
         </div>
 
         {/* Card */}
-        <div className="bg-obsidian-50 border border-white/8 rounded-3xl p-8">
+        <div className="bg-obsidian-50 border border-white/8 rounded-3xl p-5 sm:p-8">
           {/* Icon */}
           <div className="w-16 h-16 bg-burgundy/20 border border-burgundy/30 rounded-2xl flex items-center justify-center mx-auto mb-6">
             <current.icon className="w-8 h-8 text-burgundy-light" />

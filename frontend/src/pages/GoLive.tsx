@@ -829,11 +829,11 @@ export default function GoLive() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto p-6">
-        <div className="grid grid-cols-12 gap-6">
+      <div className="max-w-7xl mx-auto p-3 xs:p-4 sm:p-6 pb-24">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6">
 
           {/* LEFT COLUMN */}
-          <div className="col-span-8 space-y-4">
+          <div className="lg:col-span-8 space-y-4 min-w-0">
             {/* Camera preview */}
             <div className="relative bg-black rounded-2xl overflow-hidden aspect-video border border-white/10">
               <video ref={videoRef} autoPlay playsInline muted className={`w-full h-full object-cover ${isCamOff ? 'hidden' : ''}`} />
@@ -858,7 +858,7 @@ export default function GoLive() {
             </div>
 
             {/* Device status */}
-            <div className="card flex gap-6 py-3">
+            <div className="card flex flex-wrap gap-x-6 gap-y-2 py-3">
               {[{ state: micPerm, label: 'Microphone' }, { state: camPerm, label: 'Camera' }].map(({ state, label }) => (
                 <div key={label} className="flex items-center gap-2">
                   {state === 'granted' ? <CheckCircle className="w-4 h-4 text-green-400" /> : state === 'denied' ? <AlertCircle className="w-4 h-4 text-red-400" /> : <Loader className="w-4 h-4 text-white/40 animate-spin" />}
@@ -868,7 +868,7 @@ export default function GoLive() {
             </div>
 
             {/* Controls */}
-            <div className="flex items-center justify-center gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-3">
               <button onClick={toggleMic} className={`p-4 rounded-2xl transition ${isMuted ? 'bg-red-900/60 text-red-300 border border-red-700/50' : 'bg-white/8 hover:bg-white/12 text-white'}`}>
                 {isMuted ? <MicOff className="w-6 h-6" /> : <Mic className="w-6 h-6" />}
               </button>
@@ -1012,7 +1012,7 @@ export default function GoLive() {
           </div>
 
           {/* RIGHT COLUMN */}
-          <div className="col-span-4 space-y-4">
+          <div className="lg:col-span-4 space-y-4 min-w-0">
             {/* Stream info */}
             <div className="card space-y-4">
               <h3 className="font-display text-xl tracking-wider text-white">STREAM INFO</h3>

@@ -58,7 +58,7 @@ export default function MobileDrawer({ open, onClose, workspaceSlug, workspaceNa
       />
 
       <div
-        className="fixed inset-y-0 left-0 z-50 w-72 flex flex-col"
+        className="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] flex flex-col"
         style={{ background: '#12121C', borderRight: '1px solid rgba(255,255,255,0.08)' }}
       >
         {/* Header */}

@@ -447,7 +447,7 @@ export default function WatchParty() {
 
   // ── RENDER ────────────────────────────────────────────────────
   return (
-    <div className="h-screen flex flex-col text-white overflow-hidden" style={{ background: '#07070D' }}>
+    <div className="h-[100dvh] flex flex-col text-white overflow-hidden" style={{ background: '#07070D' }}>
 
       {/* ── HEADER ─────────────────────────────────────────────── */}
       <header className="flex items-center justify-between px-4 h-14 flex-shrink-0 z-20"
@@ -497,7 +497,7 @@ export default function WatchParty() {
       </header>
 
       {/* ── BODY ───────────────────────────────────────────────── */}
-      <div className="flex flex-1 min-h-0">
+      <div className="flex flex-col lg:flex-row flex-1 min-h-0 overflow-y-auto lg:overflow-hidden">
 
         {/* ── PANEL GRID COLUMN ──────────────────────────────────── */}
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
@@ -577,8 +577,8 @@ export default function WatchParty() {
 
         {/* ── SIDE PANEL ─────────────────────────────────────────── */}
         {sideOpen && (
-          <div className="w-72 xl:w-80 flex-shrink-0 flex flex-col"
-               style={{ background: '#11111B', borderLeft: '1px solid rgba(255,255,255,0.08)' }}>
+          <div className="w-full lg:w-72 xl:w-80 flex-shrink-0 flex flex-col h-[70dvh] lg:h-auto"
+               style={{ background: '#11111B', borderLeft: '1px solid rgba(255,255,255,0.08)', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
 
             {/* Tab bar */}
             <div className="flex flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>

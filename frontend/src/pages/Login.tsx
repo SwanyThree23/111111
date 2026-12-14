@@ -48,7 +48,7 @@ export default function Login() {
         </div>
 
         {/* Card */}
-        <div className="bg-obsidian-50 border border-white/8 rounded-2xl p-8">
+        <div className="bg-obsidian-50 border border-white/8 rounded-2xl p-5 sm:p-8">
           <h2 className="text-xl font-semibold text-white mb-1">Sign in</h2>
           <p className="text-white/40 text-sm font-mono mb-6">Access your creator dashboard</p>
 

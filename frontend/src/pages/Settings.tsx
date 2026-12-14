@@ -150,12 +150,12 @@ export default function Settings() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 p-1 bg-obsidian-50 border border-white/8 rounded-2xl">
+      <div className="flex gap-1 p-1 bg-obsidian-50 border border-white/8 rounded-2xl overflow-x-auto no-scrollbar">
         {TABS.map((tab) => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-mono transition ${
+            className={`flex-1 flex items-center justify-center gap-2 px-3 min-h-[44px] whitespace-nowrap rounded-xl text-sm font-mono transition ${
               activeTab === tab.id
                 ? 'bg-burgundy text-white'
                 : 'text-white/40 hover:text-white/70'
