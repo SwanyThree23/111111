@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Search, Radio, Eye, Filter, Flame, Clock, TrendingUp,
-  Globe, X,
+  Globe, X, SlidersHorizontal,
 } from 'lucide-react';
 import api from '@/utils/api';
 
@@ -123,6 +123,8 @@ export default function Discover() {
   const [sort, setSort]             = useState('live');
   const [liveOnly, setLiveOnly]     = useState(false);
   const [debouncedQ, setDebouncedQ] = useState('');
+  const [sheet, setSheet]           = useState(false);
+  const activeFilters = (category !== 'All' ? 1 : 0) + (liveOnly ? 1 : 0) + (sort !== 'live' ? 1 : 0);
 
   // Debounce search query
   useEffect(() => {
@@ -178,8 +180,82 @@ export default function Discover() {
         </div>
       </div>
 
-      {/* Search + filters */}
-      <div className="flex flex-col sm:flex-row gap-3">
+      {/* Mobile: sticky single-row search + filters button with active-count badge */}
+      <div className="sm:hidden sticky top-14 z-30 -mx-3 xs:-mx-4 px-3 xs:px-4 py-2 -mt-4 flex items-center gap-2"
+           style={{ background: 'rgba(10,10,16,0.85)', backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+        <div className="relative flex-1 min-w-0">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
+          <input
+            type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search streams…"
+            aria-label="Search streams"
+            className="w-full h-11 pl-9 pr-9 bg-obsidian border border-white/10 rounded-xl text-white placeholder-white/30 text-base focus:outline-none focus:border-gold/40"
+          />
+          {query && (
+            <button onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-white/40">
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+        <button onClick={() => setSheet(true)} aria-label={`Filters${activeFilters ? `, ${activeFilters} active` : ''}`}
+                className={`relative h-11 w-11 shrink-0 rounded-xl border flex items-center justify-center ${activeFilters ? 'border-gold/40 bg-gold/10 text-gold' : 'border-white/10 bg-obsidian text-white/60'}`}>
+          <SlidersHorizontal className="w-4 h-4" />
+          {activeFilters > 0 && (
+            <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-burgundy text-white text-[10px] font-mono flex items-center justify-center">
+              {activeFilters}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {sheet && (
+        <div className="sm:hidden fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="Filters">
+          <button aria-label="Close filters" className="absolute inset-0 bg-black/60" onClick={() => setSheet(false)} />
+          <div className="absolute bottom-0 left-0 right-0 glass-strong rounded-t-3xl p-4 space-y-4 animate-slide-up max-h-[85dvh] overflow-y-auto"
+               style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
+            <div className="flex items-center justify-between">
+              <span className="font-display tracking-wider text-white">FILTERS</span>
+              <button onClick={() => setSheet(false)} aria-label="Close" className="w-11 h-11 -mr-2 flex items-center justify-center text-white/50"><X className="w-5 h-5" /></button>
+            </div>
+            <div>
+              <p className="text-[10px] font-mono text-white/40 mb-2">SORT</p>
+              <div className="grid grid-cols-3 gap-2">
+                {SORT_OPTIONS.map((o) => (
+                  <button key={o.key} onClick={() => setSort(o.key)}
+                          className={`min-h-[44px] rounded-xl border text-xs font-mono flex flex-col items-center justify-center gap-1 ${sort === o.key ? 'bg-gold/20 border-gold/30 text-gold' : 'bg-white/5 border-white/10 text-white/50'}`}>
+                    <o.icon className="w-4 h-4" />{o.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="text-[10px] font-mono text-white/40 mb-2">CATEGORY</p>
+              <div className="flex flex-wrap gap-2">
+                {CATEGORIES.map((c) => (
+                  <button key={c} onClick={() => setCategory(c)}
+                          className={`min-h-[44px] px-4 rounded-full text-xs font-mono border ${category === c ? 'bg-burgundy/30 border-burgundy/50 text-white' : 'bg-white/5 border-white/10 text-white/50'}`}>
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button onClick={() => setLiveOnly((v) => !v)} role="switch" aria-checked={liveOnly}
+                    className={`w-full min-h-[48px] px-4 rounded-xl border flex items-center justify-between text-sm font-mono ${liveOnly ? 'bg-red-600/20 border-red-500/40 text-red-400' : 'bg-white/5 border-white/10 text-white/60'}`}>
+              Live only
+              <span className={`inline-block w-2 h-2 rounded-full ${liveOnly ? 'bg-red-500 animate-pulse' : 'bg-white/30'}`} />
+            </button>
+            <div className="flex gap-2">
+              <button onClick={() => { setCategory('All'); setLiveOnly(false); setSort('live'); }} disabled={!activeFilters}
+                      className="btn-ghost flex-1 min-h-[48px] disabled:opacity-40">Reset</button>
+              <button onClick={() => setSheet(false)} className="flex-1 min-h-[48px] rounded-xl bg-burgundy text-white font-mono text-sm">
+                Show {streams.length} {streams.length === 1 ? 'stream' : 'streams'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Search + filters (tablet/desktop) */}
+      <div className="hidden sm:flex flex-col sm:flex-row gap-3">
         {/* Search box */}
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
@@ -219,8 +295,8 @@ export default function Discover() {
         </div>
       </div>
 
-      {/* Category pills */}
-      <div className="flex flex-wrap gap-2">
+      {/* Category pills (tablet/desktop) */}
+      <div className="hidden sm:flex flex-wrap gap-2">
         {CATEGORIES.map((cat) => (
           <button
             key={cat}

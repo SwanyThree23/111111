@@ -146,6 +146,9 @@ Dark-first. No light mode.
 - `MiniAudioProvider` (in `main.tsx`) owns one `<audio>` + hls.js above the router: viewers tap the headphones button in StreamView to keep listening across pages; `MiniAudioPlayer` bar sits above the bottom tab bar; Media Session API for lock-screen controls
 - GoLive control room stacks vertically below `lg`; glass/gradient card styles, 44px touch targets, 16px inputs (no iOS zoom), safe-area insets, `dvh` heights
 
+- Bottom nav: workspace mode has 7 destinations (same RBAC gates as the sidebar). Under 420px it shows 5 slots + a "More" sheet (Team, Settings); wider shows all inline. The bar slides away on scroll-down (`useScrollHide`) and returns on scroll-up/near top/bottom; sets `--tabbar-h` so `MiniAudioPlayer` follows it
+- Discover (below `sm`): sticky single-row search + filters button with an active-filter count badge (category, live-only, non-default sort); filters live in a bottom sheet
+
 ### Panel UX
 - Expand/collapse any tile (host hover button) to a full-width row
 - Audio-only room toggle (pre-live and live): camera off, AUDIO badge on tiles
