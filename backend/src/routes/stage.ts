@@ -2,9 +2,9 @@ import { Router, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../server';
 import { authenticateToken, AuthRequest } from '../middleware/auth';
-import { broadcastAlert, notifyHost, notifyUser } from '../websocket';
+import { broadcastAlert, notifyHost, notifyUser, broadcastGuestSpotlight, broadcastStageOrder, getLatencyHistory } from '../websocket';
 import { vdoNinjaService } from '../services/vdo-ninja';
-import { syncGuestRelays, activeGuestRelayCount, MAX_GUEST_RELAYS_PER_STREAM } from '../services/guest-relay';
+import { syncGuestRelays, activeGuestRelayCount, getCostreams, MAX_GUEST_RELAYS_PER_STREAM } from '../services/guest-relay';
 import { logger } from '../config/logger';
 
 const router = Router();
@@ -57,7 +57,7 @@ router.get('/:streamId/queue', authenticateToken, async (req: AuthRequest, res: 
 
     const queue = await prisma.stageRequest.findMany({
       where: { streamId: req.params.streamId, status: { in: ['pending', 'approved'] } },
-      orderBy: { requestedAt: 'asc' },
+      orderBy: [{ position: 'asc' }, { requestedAt: 'asc' }],
       include: { user: { select: { id: true, username: true, avatar: true } } },
     });
 
@@ -91,6 +91,9 @@ router.patch('/:requestId', authenticateToken, async (req: AuthRequest, res: Res
     if (status === 'approved') {
       broadcastAlert(request.streamId, 'guest_join', { guestName: request.guestName });
       if (request.userId) {
+        const u = await prisma.user.findUnique({ where: { id: request.userId }, select: { username: true, avatar: true } });
+        // On approval only the guest's identity is announced; channels appear after they opt in to relay
+        broadcastGuestSpotlight(request.streamId, { userId: request.userId, name: u?.username ?? request.guestName, avatar: u?.avatar ?? null, channels: [], followers: 0 });
         // Push the join link to the verified guest so they go on stage in one tap
         let guestUrl: string | null = null;
         try { guestUrl = (await vdoNinjaService.createRoom(request.streamId)).guestUrl; } catch { /* no VDO room */ }
@@ -162,10 +165,78 @@ router.put('/:streamId/relay', authenticateToken, async (req: AuthRequest, res: 
     }
     await prisma.stageRequest.update({ where: { id: request.id }, data: { relayEnabled: enabled } });
     await syncGuestRelays(req.params.streamId);
+    if (enabled) {
+      const card = (await getCostreams(req.params.streamId, false)).find((c) => c.userId === req.user!.id);
+      if (card) broadcastGuestSpotlight(req.params.streamId, { userId: card.userId, name: card.username, avatar: card.avatar, channels: card.channels, followers: card.followers });
+    }
+    broadcastStageOrder(req.params.streamId, []); // nudge viewers to refetch co-stream cards
     res.json({ relayEnabled: enabled, active: activeGuestRelayCount(req.params.streamId) > 0 });
   } catch (err) {
     logger.error('Stage relay toggle error:', err);
     res.status(400).json({ error: 'Invalid request' });
+  }
+});
+
+// PUT /api/stage/:streamId/order — host sets who appears first on stage
+router.put('/:streamId/order', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { ids } = z.object({ ids: z.array(z.string()).max(50) }).parse(req.body);
+    const stream = await prisma.stream.findUnique({ where: { id: req.params.streamId }, select: { userId: true } });
+    if (!stream) { res.status(404).json({ error: 'Stream not found' }); return; }
+    if (stream.userId !== req.user!.id) { res.status(403).json({ error: 'Forbidden' }); return; }
+    const owned = await prisma.stageRequest.findMany({ where: { streamId: req.params.streamId, id: { in: ids } }, select: { id: true } });
+    const ok = new Set(owned.map((o) => o.id));
+    await prisma.$transaction(ids.filter((id) => ok.has(id)).map((id, i) => prisma.stageRequest.update({ where: { id }, data: { position: i + 1 } })));
+    broadcastStageOrder(req.params.streamId, ids.filter((id) => ok.has(id)));
+    res.json({ ok: true });
+  } catch (err) {
+    logger.error('Stage order error:', err);
+    res.status(400).json({ error: 'Invalid request' });
+  }
+});
+
+// GET /api/stage/:streamId/costreams — viewers: guests currently broadcasting, with public channel links
+router.get('/:streamId/costreams', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const stream = await prisma.stream.findUnique({ where: { id: req.params.streamId }, select: { id: true } });
+    if (!stream) { res.status(404).json({ error: 'Stream not found' }); return; }
+    const costreams = await getCostreams(req.params.streamId);
+    res.json({ costreams, totalFollowers: costreams.reduce((n, c) => n + c.followers, 0) });
+  } catch (err) {
+    logger.error('Costreams error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// GET /api/stage/:streamId/crew — host: on-stage guests in stage order with relay state, reach and connection latency
+router.get('/:streamId/crew', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const stream = await prisma.stream.findUnique({ where: { id: req.params.streamId }, select: { userId: true } });
+    if (!stream) { res.status(404).json({ error: 'Stream not found' }); return; }
+    if (stream.userId !== req.user!.id) { res.status(403).json({ error: 'Forbidden' }); return; }
+    const rows = await prisma.stageRequest.findMany({
+      where: { streamId: req.params.streamId, status: 'approved' },
+      orderBy: [{ position: 'asc' }, { requestedAt: 'asc' }],
+      include: { user: { select: { id: true, username: true, avatar: true,
+        streamDestinations: { where: { isActive: true }, select: { platform: true, followers: true } } } } },
+    });
+    const guests = rows.filter((r) => r.user);
+    const latency = getLatencyHistory(req.params.streamId, guests.map((g) => g.user!.id));
+    const crew = guests.map((r) => ({
+      requestId: r.id,
+      userId: r.user!.id,
+      username: r.user!.username,
+      avatar: r.user!.avatar,
+      slotId: r.slotId,
+      relayEnabled: r.relayEnabled,
+      platforms: r.relayEnabled ? r.user!.streamDestinations.map((d) => d.platform) : [],
+      followers: r.relayEnabled ? r.user!.streamDestinations.reduce((n, d) => n + (d.followers ?? 0), 0) : 0,
+      latency: latency[r.user!.id] ?? [],
+    }));
+    res.json({ crew, totalReach: crew.reduce((n, c) => n + c.followers, 0), guestChannels: crew.reduce((n, c) => n + c.platforms.length, 0) });
+  } catch (err) {
+    logger.error('Crew error:', err);
+    res.status(500).json({ error: 'Internal server error' });
   }
 });
 

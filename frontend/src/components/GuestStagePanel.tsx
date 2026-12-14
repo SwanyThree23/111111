@@ -18,6 +18,10 @@ export default function GuestStagePanel({ streamId, wsLastMsg, shareUrl }: Props
   const [me, setMe] = useState<Me | null>(null);
   const [busy, setBusy] = useState(false);
   const [showDest, setShowDest] = useState(false);
+  const [audience, setAudience] = useState<{ id: string; platform: string; label: string; isActive: boolean }[]>([]);
+  useEffect(() => {
+    api.get('/destinations').then((r) => setAudience((r.data.destinations || []).filter((d: { isActive: boolean }) => d.isActive))).catch(() => {});
+  }, [showDest, me?.destinationCount]);
 
   const load = useCallback(async () => {
     try { setMe((await api.get(`/stage/${streamId}/me`)).data); } catch { /* silent */ }
@@ -67,6 +71,26 @@ export default function GuestStagePanel({ streamId, wsLastMsg, shareUrl }: Props
         </button>
       )}
 
+      {status && (
+        <div className="rounded-xl border border-white/10 bg-white/5 p-3 space-y-1.5" aria-label="Your audience">
+          <p className="text-[10px] font-mono text-gold uppercase tracking-widest">Green room · your audience</p>
+          {audience.length === 0 ? (
+            <p className="text-[11px] font-mono text-white/35">No channels saved. Add a destination to bring your audience along.</p>
+          ) : (
+            <>
+              <div className="flex flex-wrap gap-1.5">
+                {audience.map((d) => <span key={d.id} className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-gold/10 border border-gold/30 text-gold">{d.platform}{d.label ? ` · ${d.label}` : ''}</span>)}
+              </div>
+              <p className="text-[10px] font-mono text-white/35 leading-relaxed">
+                {me?.allowGuestDestinations
+                  ? 'These go live only after you are on stage and switch “Broadcast to my channels” on.'
+                  : 'The host has not enabled guest broadcasting for this show, so none of these will go live.'}
+              </p>
+            </>
+          )}
+        </div>
+      )}
+
       {status === 'pending' && (
         <div className="space-y-2">
           <p className="text-xs font-mono text-white/50">Hand raised. Waiting for the host…</p>
@@ -85,7 +109,7 @@ export default function GuestStagePanel({ streamId, wsLastMsg, shareUrl }: Props
           <button onClick={lower} disabled={busy} className="btn-ghost w-full text-xs">Leave stage</button>
 
           {me?.allowGuestDestinations && (
-            <div className="border-t border-white/8 pt-3 space-y-2">
+            <div className="border-t border-white/10 pt-3 space-y-2">
               <p className="text-[11px] font-mono text-white/40 leading-relaxed">
                 The host lets guests rebroadcast this show to their own channels. Your keys stay on the server and are never shown to anyone.
                 Turning this on sends the host&apos;s live video and audio to your channels until you turn it off or leave.

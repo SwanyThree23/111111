@@ -87,6 +87,10 @@ Dark-first. No light mode.
 - Raise hand (viewer, `GuestStagePanel`) → host WS push `stage_request_new` → one-tap "Bring on stage" → guest WS push `stage_approved` with the VDO.Ninja guest link. Guest name is the authenticated username, never client-supplied
 - WebSocket identity comes from a JWT in `subscribe`; `role:'host'` is granted only if the user owns the stream (`host_verified`). `host_control`, `watch_sync`, room/backstage relays require it. LiveKit token `isHost` is derived server-side (owner of `stream-<id>`)
 
+- Co-stream surfaces: `GuestSpotlight` (WS `guest_spotlight` on approval and again when the guest starts relaying), viewer `CostreamCards` (`GET /stage/:id/costreams`: only guests actively relaying; channel links open in a new tab), Discover "guest channels" badge (`guestChannels` on `/streams/public`), studio header "guest reach". Reach = sum of guest-entered `StreamDestination.followers` (SELF-REPORTED, unverified; label it as such). `channelUrl` is validated https on the platform's domain and only exposed while the guest relays
+- Studio: `GuestCrewPanel` (Guests tab; drag or arrows to set stage order via `PUT /stage/:id/order`, mute via `host_control`, remove, latency history from `GET /stage/:id/crew`). Latency is WebSocket ping RTT per guest (connection latency to our server, sampled every 5s, last 30), not media latency
+- Green room: `GuestStagePanel` lists the user's saved platforms and states they go live only after approval + opt-in. Phone: owner's StreamView has Watch/Studio `SlidingTabs` with swipe
+
 ### RTMP ingest lifecycle
 - nginx `on_publish` / `on_publish_done` hooks call `POST /api/rtmp/*?token=$RTMP_HOOK_TOKEN`; unknown keys are rejected at ingest. Hooks are disabled (403) until `RTMP_HOOK_TOKEN` is set. nginx.conf is a template filled by `entrypoint.sh`
 - `startStream` only arms (STARTING); the relay launches when the encoder publishes; LIVE is set on the first ffmpeg progress frame; encoder drop returns to STARTING (OBS may reconnect); relay errors retry 3x then ERROR; boot reconciles stale rows

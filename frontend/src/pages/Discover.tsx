@@ -18,6 +18,7 @@ interface PublicStream {
   createdAt: string;
   user: { id: string; username: string; avatar?: string };
   stats?: { viewers: number; bitrate: number }[];
+  guestChannels?: number;
 }
 
 const CATEGORIES = ['All', 'gaming', 'music', 'talk', 'sports', 'education', 'tech', 'creative'];
@@ -64,6 +65,15 @@ function StreamCard({ stream }: { stream: PublicStream }) {
               <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
             </span>
             LIVE
+          </div>
+        )}
+
+        {/* Guest channels: this room is also reaching other audiences */}
+        {stream.isLive && (stream.guestChannels ?? 0) > 0 && (
+          <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-1 rounded-full bg-black/70 border border-gold/40 text-gold text-[10px] font-mono"
+               title="Guests are also broadcasting this room to their own channels">
+            <Radio className="w-3 h-3" />
+            {stream.guestChannels} guest {stream.guestChannels === 1 ? 'channel' : 'channels'}
           </div>
         )}
 

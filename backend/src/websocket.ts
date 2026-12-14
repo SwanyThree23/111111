@@ -9,7 +9,11 @@ interface Client {
   roomId?: string;
   userId?: string;
   role?: 'host' | 'guest';  // set when subscribing
+  pingSentAt?: number;
+  rtt: number[];            // recent connection round-trip samples (ms), oldest first
 }
+
+const RTT_HISTORY = 30;
 
 const clients = new Set<Client>();
 
@@ -46,7 +50,7 @@ function decrementViewers(streamId: string): number {
 
 export function setupWebSocket(wss: WebSocketServer): void {
   wss.on('connection', (ws: WebSocket) => {
-    const client: Client = { ws };
+    const client: Client = { ws, rtt: [] };
     clients.add(client);
     logger.info(`WebSocket client connected. Total: ${clients.size}`);
 
@@ -197,6 +201,14 @@ export function setupWebSocket(wss: WebSocketServer): void {
       }
     });
 
+    ws.on('pong', () => {
+      if (client.pingSentAt) {
+        client.rtt.push(Date.now() - client.pingSentAt);
+        if (client.rtt.length > RTT_HISTORY) client.rtt.shift();
+        client.pingSentAt = undefined;
+      }
+    });
+
     ws.on('close', () => {
       if (client.streamId) {
         const count = decrementViewers(client.streamId);
@@ -317,6 +329,32 @@ export function notifyHost(streamId: string, payload: object): void {
 
 export function notifyUser(streamId: string, userId: string, payload: object): void {
   sendToUser(userId, streamId, payload);
+}
+
+// Protocol-level ping every 5s: this measures client↔server connection latency, not media latency.
+setInterval(() => {
+  for (const c of clients) {
+    if (c.ws.readyState === WebSocket.OPEN && c.userId && c.streamId) {
+      c.pingSentAt = Date.now();
+      try { c.ws.ping(); } catch { /* closing */ }
+    }
+  }
+}, 5000).unref();
+
+export function getLatencyHistory(streamId: string, userIds: string[]): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const c of clients) {
+    if (c.streamId === streamId && c.userId && userIds.includes(c.userId) && c.rtt.length) out[c.userId] = [...c.rtt];
+  }
+  return out;
+}
+
+export function broadcastGuestSpotlight(streamId: string, data: object): void {
+  broadcast(streamId, { type: 'guest_spotlight', streamId, data, timestamp: Date.now() });
+}
+
+export function broadcastStageOrder(streamId: string, order: string[]): void {
+  broadcast(streamId, { type: 'stage_order', streamId, order });
 }
 
 export function broadcastStageRequestUpdate(streamId: string, event: object): void {

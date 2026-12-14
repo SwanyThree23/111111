@@ -5,7 +5,7 @@ import { prisma } from '../server';
 import { authenticateToken, optionalAuth, AuthRequest } from '../middleware/auth';
 import { getOrCreateUserKeys, rotateStreamKey } from '../utils/userKeys';
 import { streamManager } from '../services/stream-manager';
-import { syncGuestRelays } from '../services/guest-relay';
+import { syncGuestRelays, guestChannelCounts } from '../services/guest-relay';
 import { startYouTubeChat, stopYouTubeChat } from '../services/chat-poller';
 import { startTwitchChat, stopTwitchChat } from '../services/twitch-chat';
 import { logger } from '../config/logger';
@@ -43,7 +43,8 @@ router.get('/public', async (req, res): Promise<void> => {
       },
     });
 
-    res.json({ streams });
+    const counts = await guestChannelCounts(streams.map((s) => s.id));
+    res.json({ streams: streams.map((s) => ({ ...s, guestChannels: counts[s.id] ?? 0 })) });
   } catch (err) {
     logger.error('List public streams error:', err);
     res.status(500).json({ error: 'Internal server error' });

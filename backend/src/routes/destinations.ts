@@ -29,6 +29,8 @@ router.get('/', authenticateToken, async (req: AuthRequest, res: Response): Prom
         platform: true,
         rtmpBaseUrl: true,
         isActive: true,
+        channelUrl: true,
+        followers: true,
         createdAt: true,
         updatedAt: true,
         // streamKeyEnc intentionally excluded
@@ -63,6 +65,24 @@ export function isSafeRtmpUrl(raw: string): boolean {
   return true;
 }
 
+// Public channel page shown on the viewer co-stream card. https only, no credentials, host must fit the platform.
+const CHANNEL_HOSTS: Record<string, RegExp> = {
+  youtube:  /(^|\.)(youtube\.com|youtu\.be)$/,
+  twitch:   /(^|\.)twitch\.tv$/,
+  kick:     /(^|\.)kick\.com$/,
+  facebook: /(^|\.)(facebook\.com|fb\.watch)$/,
+  twitter:  /(^|\.)(x\.com|twitter\.com)$/,
+};
+export function isSafeChannelUrl(raw: string, platform: string): boolean {
+  let u: URL;
+  try { u = new URL(raw); } catch { return false; }
+  if (u.protocol !== 'https:' || u.username || u.password || raw.length > 300) return false;
+  const h = u.hostname.toLowerCase();
+  const rule = CHANNEL_HOSTS[platform];
+  if (rule) return rule.test(h);
+  return h.includes('.') && !/^[\d.]+$/.test(h) && !/\.(local|internal|lan)$/.test(h);
+}
+
 // POST /api/destinations — add a destination with server-side key storage
 router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -71,7 +91,13 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Pro
       platform:    z.enum(['youtube', 'twitch', 'kick', 'facebook', 'twitter', 'custom']),
       rtmpBaseUrl: z.string().url().optional(),
       streamKey:   z.string().min(1).max(500),
+      channelUrl:  z.string().max(300).optional(),
+      followers:   z.number().int().min(0).max(2_000_000_000).optional(),
     }).parse(req.body);
+    if (body.channelUrl && !isSafeChannelUrl(body.channelUrl, body.platform)) {
+      res.status(400).json({ error: 'Channel link must be an https URL on the platform' });
+      return;
+    }
 
     // For known platforms use the preset RTMP base URL; custom requires rtmpBaseUrl
     const rtmpBaseUrl = body.platform === 'custom'
@@ -95,6 +121,8 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Pro
         platform:     body.platform,
         rtmpBaseUrl,
         streamKeyEnc: encryptKey(body.streamKey),
+        channelUrl:   body.channelUrl || null,
+        followers:    body.followers ?? null,
       },
       select: { id: true, label: true, platform: true, rtmpBaseUrl: true, isActive: true, createdAt: true },
     });
@@ -114,12 +142,18 @@ router.patch('/:id', authenticateToken, async (req: AuthRequest, res: Response):
       label:     z.string().min(1).max(60).optional(),
       isActive:  z.boolean().optional(),
       streamKey: z.string().min(1).max(500).optional(),
+      channelUrl: z.string().max(300).nullable().optional(),
+      followers:  z.number().int().min(0).max(2_000_000_000).nullable().optional(),
     }).parse(req.body);
 
     const existing = await prisma.streamDestination.findFirst({
       where: { id: req.params.id, userId: req.user!.id },
     });
     if (!existing) { res.status(404).json({ error: 'Destination not found' }); return; }
+    if (body.channelUrl && !isSafeChannelUrl(body.channelUrl, existing.platform)) {
+      res.status(400).json({ error: 'Channel link must be an https URL on the platform' });
+      return;
+    }
 
     const dest = await prisma.streamDestination.update({
       where: { id: req.params.id },
@@ -127,8 +161,10 @@ router.patch('/:id', authenticateToken, async (req: AuthRequest, res: Response):
         ...(body.label    !== undefined && { label:        body.label }),
         ...(body.isActive !== undefined && { isActive:     body.isActive }),
         ...(body.streamKey               && { streamKeyEnc: encryptKey(body.streamKey) }),
+        ...(body.channelUrl !== undefined && { channelUrl: body.channelUrl || null }),
+        ...(body.followers  !== undefined && { followers:  body.followers }),
       },
-      select: { id: true, label: true, platform: true, rtmpBaseUrl: true, isActive: true, updatedAt: true },
+      select: { id: true, label: true, platform: true, rtmpBaseUrl: true, isActive: true, channelUrl: true, followers: true, updatedAt: true },
     });
 
     refreshUserRelays(req.user!.id).catch(() => { /* ignore */ });

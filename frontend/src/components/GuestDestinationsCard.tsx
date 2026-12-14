@@ -54,7 +54,7 @@ export default function GuestDestinationsCard({ streamId, initialEnabled = false
         <div className="space-y-1.5">
           {relays.length === 0 && <p className="text-[11px] font-mono text-white/20">No guest is broadcasting yet.</p>}
           {relays.map((r) => (
-            <div key={r.userId} className="flex items-center gap-2 bg-white/4 border border-white/8 rounded-lg px-3 py-2">
+            <div key={r.userId} className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-lg px-3 py-2">
               <Users className="w-3.5 h-3.5 text-white/40" />
               <span className="text-sm text-white/80 flex-1 truncate">{r.username}</span>
               <span className="text-[10px] font-mono text-gold">{r.platforms.join(' · ')}</span>

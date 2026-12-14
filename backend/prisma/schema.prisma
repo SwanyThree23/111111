@@ -216,6 +216,7 @@ model StageRequest {
   requestedAt DateTime            @default(now())
   resolvedAt  DateTime?
   relayEnabled Boolean            @default(false)
+  position    Int                 @default(0)
   stream      Stream              @relation(fields: [streamId], references: [id], onDelete: Cascade)
   user        User?               @relation(fields: [userId],   references: [id], onDelete: SetNull)
 }
@@ -244,6 +245,8 @@ model StreamDestination {
   rtmpBaseUrl  String   // e.g. rtmp://a.rtmp.youtube.com/live2
   streamKeyEnc String   // AES-256-GCM encrypted: iv:authTag:ciphertext (hex)
   isActive     Boolean  @default(true)
+  channelUrl   String?  // public channel page (optional); shown to viewers only while the guest relays
+  followers    Int?     // self-reported, unverified
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)

@@ -23,6 +23,8 @@ import ParticipantTile, { PanelSlot } from '@/components/ParticipantTile';
 import StageQueue from '@/components/StageQueue';
 import ResponsiveTabs from '@/components/ResponsiveTabs';
 import GuestDestinationsCard from '@/components/GuestDestinationsCard';
+import GuestCrewPanel from '@/components/GuestCrewPanel';
+import { useCrew, fmtReach } from '@/hooks/useCrew';
 import HostControlsPanel from '@/components/HostControlsPanel';
 import BackstageRoom, { BackstageSessionItem } from '@/components/BackstageRoom';
 import DestinationsManager from '@/components/DestinationsManager';
@@ -118,7 +120,7 @@ export default function GoLive() {
   const [duration, setDuration] = useState(0);
   const [liveStats, setLiveStats] = useState({ viewers: 0, bitrate: 0, fps: 30 });
   const durationRef = useRef<ReturnType<typeof setInterval>>();
-  const [sidebarTab, setSidebarTab] = useState<'chat' | 'queue' | 'backstage' | 'controls' | 'recordings'>('chat');
+  const [sidebarTab, setSidebarTab] = useState<'chat' | 'queue' | 'crew' | 'backstage' | 'controls' | 'recordings'>('chat');
 
   // ── Watch Party YouTube slot state ───────────────────────────
   const [ytPlayStates, setYtPlayStates] = useState<Record<string, boolean>>({});
@@ -341,6 +343,7 @@ export default function GoLive() {
   };
 
   // ── Stage queue handlers ─────────────────────────────────────
+  const crewInfo = useCrew(isLive ? currentStreamId : null, wsLastMsg);
   const availableSlots = panelSlots.filter((s) => s.type === 'empty').map((s) => s.id);
 
   const handleStageApprove = (requestId: string, slotId: string) => {
@@ -385,6 +388,13 @@ export default function GoLive() {
             <span className="live-dot" />
             <span className="text-red-300 font-mono text-xs font-bold">LIVE</span>
           </div>
+
+          {crewInfo.guestChannels > 0 && (
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full flex-shrink-0 bg-gold/10 border border-gold/30" title="Self-reported followers of guest channels that are live right now">
+              <span className="text-gold font-mono text-[11px] font-bold">GUEST REACH {fmtReach(crewInfo.totalReach)}</span>
+              <span className="text-gold/60 font-mono text-[10px]">{crewInfo.guestChannels} ch</span>
+            </div>
+          )}
 
           {/* Platforms */}
           <div className="flex items-center gap-1 flex-shrink-0">
@@ -612,6 +622,7 @@ export default function GoLive() {
               tabs={[
                 { id: 'chat', label: 'Chat' },
                 { id: 'queue', label: 'Queue' },
+                { id: 'crew', label: 'Guests' },
                 { id: 'backstage', label: 'Backstage' },
                 { id: 'controls', label: 'Controls' },
                 { id: 'recordings', label: 'Recs' },
@@ -636,6 +647,10 @@ export default function GoLive() {
                 />
                 <div className="mt-2"><GuestDestinationsCard streamId={currentStreamId} wsLastMsg={wsLastMsg} /></div>
                 </>
+              )}
+
+              {sidebarTab === 'crew' && currentStreamId && (
+                <GuestCrewPanel streamId={currentStreamId} wsSend={wsSend} wsLastMsg={wsLastMsg} />
               )}
 
               {sidebarTab === 'backstage' && currentStreamId && (

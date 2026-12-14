@@ -15,6 +15,13 @@ import DirectPayPanel from '@/components/DirectPayPanel';
 import ShareSheet from '@/components/ShareSheet';
 import GuestStagePanel from '@/components/GuestStagePanel';
 import { useMiniAudio } from '@/context/MiniAudio';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
+import SlidingTabs from '@/components/SlidingTabs';
+import GuestSpotlight from '@/components/GuestSpotlight';
+import CostreamCards from '@/components/CostreamCards';
+import GuestCrewPanel from '@/components/GuestCrewPanel';
+import GuestDestinationsCard from '@/components/GuestDestinationsCard';
+import StageQueue from '@/components/StageQueue';
 import { Headphones } from 'lucide-react';
 import ChatPanel from '@/components/ChatPanel';
 import ParticipantTile, { PanelSlot } from '@/components/ParticipantTile';
@@ -36,6 +43,8 @@ export default function StreamView() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const mini = useMiniAudio();
+  const { isMobile } = useBreakpoint();
+  const [mobileTab, setMobileTab] = useState<'watch' | 'studio'>('watch');
 
   const [stream, setStream] = useState<Stream | null>(null);
   const [stats, setStats] = useState<StreamStats | null>(null);
@@ -59,9 +68,9 @@ export default function StreamView() {
   const hlsRef = useRef<any>(null);
   const previewTimerRef = useRef<ReturnType<typeof setInterval>>();
 
-  const { isConnected, lastMessage } = useWebSocket(id, {
+  const { isConnected, lastMessage, sendMessage } = useWebSocket(id, {
     onMessage: (msg) => {
-      if (msg.type?.startsWith('stage_') || msg.type === 'guest_relay_status') setStageMsg(msg);
+      if (msg.type?.startsWith('stage_') || msg.type?.startsWith('guest_')) setStageMsg(msg);
       if (msg.type === 'metrics' && msg.streamId === id) {
         setStats((prev) => ({
           ...prev,
@@ -188,6 +197,12 @@ export default function StreamView() {
   const previewRemaining = Math.max(0, PAYWALL_PREVIEW_SEC - previewElapsed);
   const isLive = stream ? (stream.isLive || stream.status === 'LIVE' || stream.status === 'STARTING') : false;
   const isOwner = stream?.userId === user?.id;
+  const ownerMobile = isOwner && isMobile;
+
+  // The socket subscribes before the stream loads, so ask the server to verify us as host once we know we own it.
+  useEffect(() => {
+    if (isOwner && isConnected && id) sendMessage({ type: 'subscribe', streamId: id, role: 'host', token: localStorage.getItem('token') ?? undefined });
+  }, [isOwner, isConnected, id, sendMessage]);
 
   const metricCards = [
     { label: 'Viewers', value: stats?.viewers ?? 0,  icon: Users,    accent: 'text-blue-400'       },
@@ -240,7 +255,17 @@ export default function StreamView() {
       )}
 
       {/* ── MAIN CONTENT ────────────────────────────────────────── */}
-      <div className="flex flex-col lg:flex-row flex-1 min-h-0">
+      <SlidingTabs disabled={!ownerMobile} tabs={[{ id: 'watch', label: 'Watch' }, { id: 'studio', label: 'Studio' }] as const}
+        active={mobileTab} onChange={setMobileTab}>
+      {ownerMobile && mobileTab === 'studio' && id && (
+        <div className="p-3 space-y-3 pb-28">
+          <StageQueue streamId={id} onApprove={() => {}} onKick={() => {}} availableSlots={Array.from({ length: 19 }, (_, k) => `slot-${k + 2}`)}
+            refreshSignal={stageMsg?.type === 'stage_request_new' ? stageMsg : undefined} />
+          <GuestCrewPanel streamId={id} wsSend={sendMessage} wsLastMsg={stageMsg} />
+          <GuestDestinationsCard streamId={id} wsLastMsg={stageMsg} />
+        </div>
+      )}
+      <div className={`flex-col lg:flex-row flex-1 min-h-0 ${ownerMobile && mobileTab === 'studio' ? 'hidden' : 'flex'}`}>
 
         {/* Left: video + panel strip */}
         <div className="flex-1 flex flex-col min-w-0">
@@ -283,6 +308,7 @@ export default function StreamView() {
           {/* Video player */}
           <div className="relative bg-black flex-shrink-0" style={{ aspectRatio: '16/9', maxHeight: '70dvh' }}>
             <video ref={videoRef} className="w-full h-full object-contain" controls={!paywallActive} playsInline />
+            <GuestSpotlight wsLastMsg={stageMsg} />
 
             {/* Offline overlay */}
             {!isLive && (
@@ -361,6 +387,8 @@ export default function StreamView() {
               </div>
             </div>
           )}
+
+          {id && <div className="px-3 sm:px-4 pt-3"><CostreamCards streamId={id} wsLastMsg={stageMsg} /></div>}
 
           {/* ── LOWER AREA: metrics + stream key (owner only) ──── */}
           <div className="p-3 sm:p-6 space-y-4 flex-1">
@@ -454,6 +482,7 @@ export default function StreamView() {
           </div>
         )}
       </div>
+      </SlidingTabs>
     </div>
   );
 }

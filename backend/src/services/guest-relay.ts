@@ -115,3 +115,45 @@ export async function refreshUserRelays(userId: string): Promise<void> {
     if (m.has(userId)) await restartGuestRelay(streamId, userId);
   }
 }
+
+export interface CostreamCard {
+  userId: string;
+  username: string;
+  avatar: string | null;
+  channels: { platform: string; channelUrl: string | null }[];
+  followers: number;
+}
+
+/** Public co-stream info for guests currently relaying (stage order). Never includes URLs of ingest or keys. */
+export async function getCostreams(streamId: string, onlyActive = true): Promise<CostreamCard[]> {
+  const rows = await prisma.stageRequest.findMany({
+    where: { streamId, status: 'approved', relayEnabled: true, userId: { not: null } },
+    orderBy: [{ position: 'asc' }, { requestedAt: 'asc' }],
+    include: { user: { select: { id: true, username: true, avatar: true,
+      streamDestinations: { where: { isActive: true }, select: { platform: true, channelUrl: true, followers: true } } } } },
+  });
+  const running = relays.get(streamId);
+  return rows
+    .filter((r) => r.user && (!onlyActive || running?.has(r.user.id)))
+    .map((r) => ({
+      userId: r.user!.id,
+      username: r.user!.username,
+      avatar: r.user!.avatar,
+      channels: r.user!.streamDestinations.map((d) => ({ platform: d.platform, channelUrl: d.channelUrl })),
+      followers: r.user!.streamDestinations.reduce((n, d) => n + (d.followers ?? 0), 0),
+    }));
+}
+
+/** Count of guest channels currently live per stream (for Discover badges). */
+export async function guestChannelCounts(streamIds: string[]): Promise<Record<string, number>> {
+  const out: Record<string, number> = {};
+  const userToStream: [string, string][] = [];
+  for (const sid of streamIds) for (const uid of relays.get(sid)?.keys() ?? []) userToStream.push([sid, uid]);
+  if (!userToStream.length) return out;
+  const dests = await prisma.streamDestination.groupBy({
+    by: ['userId'], where: { userId: { in: userToStream.map(([, u]) => u) }, isActive: true }, _count: { _all: true },
+  });
+  const per = new Map(dests.map((d) => [d.userId, d._count._all]));
+  for (const [sid, uid] of userToStream) out[sid] = (out[sid] ?? 0) + (per.get(uid) ?? 0);
+  return out;
+}

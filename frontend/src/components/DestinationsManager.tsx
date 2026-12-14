@@ -28,6 +28,8 @@ export default function DestinationsManager() {
   const [label, setLabel] = useState('');
   const [streamKey, setStreamKey] = useState('');
   const [customRtmpUrl, setCustomRtmpUrl] = useState('');
+  const [channelUrl, setChannelUrl] = useState('');
+  const [followers, setFollowers] = useState('');
   const [saving, setSaving] = useState(false);
 
   const token = localStorage.getItem('token');
@@ -54,7 +56,9 @@ export default function DestinationsManager() {
     setSaving(true);
     setError('');
     try {
-      const body: Record<string, string> = { platform, label, streamKey };
+      const body: Record<string, string | number> = { platform, label, streamKey };
+      if (channelUrl.trim()) body.channelUrl = channelUrl.trim();
+      if (followers.trim() !== '' && Number.isFinite(Number(followers))) body.followers = Math.max(0, Math.floor(Number(followers)));
       if (platform === 'custom') body.rtmpBaseUrl = customRtmpUrl;
       const res = await fetch('/api/destinations', {
         method: 'POST',
@@ -70,6 +74,8 @@ export default function DestinationsManager() {
       setLabel('');
       setStreamKey('');
       setCustomRtmpUrl('');
+      setChannelUrl('');
+      setFollowers('');
       await fetchDestinations();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Error saving destination');
@@ -173,6 +179,19 @@ export default function DestinationsManager() {
               autoComplete="new-password"
               className="w-full bg-white/10 text-white text-sm rounded-lg px-3 py-2 border border-white/20 focus:outline-none focus:border-gold/60 placeholder-white/30"
             />
+          </div>
+
+          <div className="grid grid-cols-1 xs:grid-cols-3 gap-3">
+            <div className="xs:col-span-2">
+              <label className="text-white/60 text-xs block mb-1">Channel link (optional, shown to viewers while you broadcast)</label>
+              <input type="url" value={channelUrl} onChange={e => setChannelUrl(e.target.value)} placeholder="https://…"
+                className="w-full bg-white/10 text-white text-sm rounded-lg px-3 py-2 border border-white/20 focus:outline-none focus:border-gold/60 placeholder-white/30" />
+            </div>
+            <div>
+              <label className="text-white/60 text-xs block mb-1">Followers (self-reported)</label>
+              <input type="number" min={0} inputMode="numeric" value={followers} onChange={e => setFollowers(e.target.value)} placeholder="0"
+                className="w-full bg-white/10 text-white text-sm rounded-lg px-3 py-2 border border-white/20 focus:outline-none focus:border-gold/60 placeholder-white/30" />
+            </div>
           </div>
 
           <div className="flex gap-2 justify-end">
