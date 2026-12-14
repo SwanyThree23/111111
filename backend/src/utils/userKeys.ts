@@ -23,7 +23,7 @@ export async function getOrCreateUserKeys(userId: string): Promise<UserKeys> {
 export async function rotateStreamKey(userId: string): Promise<string> {
   const streamKey = newStreamKey();
   await prisma.$transaction([
-    prisma.user.update({ where: { id: userId }, data: { streamKey } }),
+    prisma.user.update({ where: { id: userId }, data: { streamKey, streamKeyIssuedAt: new Date() } }),
     prisma.stream.updateMany({ where: { userId }, data: { streamKey } }),
   ]);
   return streamKey;

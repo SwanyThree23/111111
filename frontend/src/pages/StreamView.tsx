@@ -13,6 +13,17 @@ import { Stream, StreamStats } from '@/types';
 import TipJar from '@/components/TipJar';
 import DirectPayPanel from '@/components/DirectPayPanel';
 import ShareSheet from '@/components/ShareSheet';
+import GuestStagePanel from '@/components/GuestStagePanel';
+import { useMiniAudio } from '@/context/MiniAudio';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
+import SlidingTabs from '@/components/SlidingTabs';
+import GuestSpotlight from '@/components/GuestSpotlight';
+import CostreamCards from '@/components/CostreamCards';
+import LineupStrip from '@/components/LineupStrip';
+import GuestCrewPanel from '@/components/GuestCrewPanel';
+import GuestDestinationsCard from '@/components/GuestDestinationsCard';
+import StageQueue from '@/components/StageQueue';
+import { Headphones } from 'lucide-react';
 import ChatPanel from '@/components/ChatPanel';
 import ParticipantTile, { PanelSlot } from '@/components/ParticipantTile';
 
@@ -32,6 +43,9 @@ export default function StreamView() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const mini = useMiniAudio();
+  const { isMobile } = useBreakpoint();
+  const [mobileTab, setMobileTab] = useState<'watch' | 'studio'>('watch');
 
   const [stream, setStream] = useState<Stream | null>(null);
   const [stats, setStats] = useState<StreamStats | null>(null);
@@ -39,6 +53,7 @@ export default function StreamView() {
   const [starting, setStarting] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [sideOpen, setSideOpen] = useState(true);
+  const [stageMsg, setStageMsg] = useState<any>(null);
 
   // Paywall
   const [previewElapsed, setPreviewElapsed] = useState(0);
@@ -54,8 +69,9 @@ export default function StreamView() {
   const hlsRef = useRef<any>(null);
   const previewTimerRef = useRef<ReturnType<typeof setInterval>>();
 
-  const { isConnected, lastMessage } = useWebSocket(id, {
+  const { isConnected, lastMessage, sendMessage } = useWebSocket(id, {
     onMessage: (msg) => {
+      if (msg.type?.startsWith('stage_') || msg.type?.startsWith('guest_')) setStageMsg(msg);
       if (msg.type === 'metrics' && msg.streamId === id) {
         setStats((prev) => ({
           ...prev,
@@ -182,6 +198,17 @@ export default function StreamView() {
   const previewRemaining = Math.max(0, PAYWALL_PREVIEW_SEC - previewElapsed);
   const isLive = stream ? (stream.isLive || stream.status === 'LIVE' || stream.status === 'STARTING') : false;
   const isOwner = stream?.userId === user?.id;
+  const ownerMobile = isOwner && isMobile;
+  // Ingest status for the Studio tab: LIVE ok, STARTING = armed but no encoder publishing, ERROR = relay failed
+  const ingestDot: { dot?: 'ok' | 'warn' | 'bad'; dotLabel?: string } =
+    stream?.status === 'LIVE' ? { dot: 'ok', dotLabel: 'Encoder connected, live' }
+    : stream?.status === 'STARTING' ? { dot: 'warn', dotLabel: 'Waiting for your encoder to publish' }
+    : stream?.status === 'ERROR' ? { dot: 'bad', dotLabel: 'Relay error, check your encoder and destinations' } : {};
+
+  // The socket subscribes before the stream loads, so ask the server to verify us as host once we know we own it.
+  useEffect(() => {
+    if (isOwner && isConnected && id) sendMessage({ type: 'subscribe', streamId: id, role: 'host', token: localStorage.getItem('token') ?? undefined });
+  }, [isOwner, isConnected, id, sendMessage]);
 
   const metricCards = [
     { label: 'Viewers', value: stats?.viewers ?? 0,  icon: Users,    accent: 'text-blue-400'       },
@@ -234,19 +261,29 @@ export default function StreamView() {
       )}
 
       {/* ── MAIN CONTENT ────────────────────────────────────────── */}
-      <div className="flex flex-1 min-h-0">
+      <SlidingTabs disabled={!ownerMobile} tabs={[{ id: 'watch', label: 'Watch' }, { id: 'studio', label: 'Studio', ...ingestDot }] as const}
+        active={mobileTab} onChange={setMobileTab}>
+      {ownerMobile && mobileTab === 'studio' && id && (
+        <div className="p-3 space-y-3 pb-28">
+          <StageQueue streamId={id} onApprove={() => {}} onKick={() => {}} availableSlots={Array.from({ length: 19 }, (_, k) => `slot-${k + 2}`)}
+            refreshSignal={stageMsg?.type === 'stage_request_new' ? stageMsg : undefined} />
+          <GuestCrewPanel streamId={id} wsSend={sendMessage} wsLastMsg={stageMsg} />
+          <GuestDestinationsCard streamId={id} wsLastMsg={stageMsg} />
+        </div>
+      )}
+      <div className={`flex-col lg:flex-row flex-1 min-h-0 ${ownerMobile && mobileTab === 'studio' ? 'hidden' : 'flex'}`}>
 
         {/* Left: video + panel strip */}
         <div className="flex-1 flex flex-col min-w-0">
 
           {/* Page header */}
-          <div className="px-6 py-4 flex items-center gap-3"
+          <div className="px-3 sm:px-6 py-3 sm:py-4 flex items-center gap-2 sm:gap-3 flex-wrap xs:flex-nowrap"
                style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
             <Link to="/streams" className="btn-ghost p-2 flex-shrink-0">
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div className="flex-1 min-w-0">
-              <h1 className="font-display text-2xl xl:text-3xl tracking-wider text-white truncate">{stream.title.toUpperCase()}</h1>
+              <h1 className="font-display text-xl sm:text-2xl xl:text-3xl tracking-wider text-white truncate">{stream.title.toUpperCase()}</h1>
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
               <span className={STATUS_BADGE[stream.status] || 'badge bg-white/10'}>{stream.status}</span>
@@ -254,6 +291,20 @@ export default function StreamView() {
                 ? <button onClick={startStream} disabled={starting} className="btn-primary flex items-center gap-2 text-sm disabled:opacity-40"><Play className="w-4 h-4" />{starting ? 'Starting…' : 'Start'}</button>
                 : isOwner && <button onClick={stopStream} disabled={stopping} className="btn-danger flex items-center gap-2 text-sm disabled:opacity-40"><Square className="w-4 h-4" />{stopping ? 'Stopping…' : 'Stop'}</button>
               }
+              {isLive && !isOwner && (
+                <button
+                  onClick={() => {
+                    if (mini.track?.streamId === id) { mini.stop(); return; }
+                    videoRef.current?.pause();
+                    mini.play({ streamId: id!, title: stream.title, subtitle: stream.user?.username,
+                                hlsUrl: `https://seewhylive.online/hls/${stream.viewKey}/index.m3u8` });
+                    toast.success('Audio keeps playing while you browse');
+                  }}
+                  aria-label="Listen in the background"
+                  className={`p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg transition ${mini.track?.streamId === id ? 'bg-gold/20 text-gold' : 'bg-white/5 text-white/60 hover:bg-white/10'}`}>
+                  <Headphones className="w-4 h-4" />
+                </button>
+              )}
               <button onClick={() => setSideOpen((o) => !o)} className={`p-2 rounded-lg transition ${sideOpen ? 'bg-white/10 text-white' : 'bg-white/5 text-white/40 hover:bg-white/8'}`}>
                 <MessageCircle className="w-4 h-4" />
               </button>
@@ -261,8 +312,9 @@ export default function StreamView() {
           </div>
 
           {/* Video player */}
-          <div className="relative bg-black flex-shrink-0" style={{ aspectRatio: '16/9', maxHeight: '70vh' }}>
+          <div className="relative bg-black flex-shrink-0" style={{ aspectRatio: '16/9', maxHeight: '70dvh' }}>
             <video ref={videoRef} className="w-full h-full object-contain" controls={!paywallActive} playsInline />
+            <GuestSpotlight wsLastMsg={stageMsg} />
 
             {/* Offline overlay */}
             {!isLive && (
@@ -342,8 +394,10 @@ export default function StreamView() {
             </div>
           )}
 
+          {id && <div className="px-3 sm:px-4 pt-3 space-y-3"><LineupStrip streamId={id} wsLastMsg={stageMsg} /><CostreamCards streamId={id} wsLastMsg={stageMsg} /></div>}
+
           {/* ── LOWER AREA: metrics + stream key (owner only) ──── */}
-          <div className="p-6 space-y-4 flex-1">
+          <div className="p-3 sm:p-6 space-y-4 flex-1">
             {/* Revenue card */}
             {isOwner && (
               <div className="card border-gold/10 bg-gold/3 flex items-center justify-between">
@@ -384,8 +438,19 @@ export default function StreamView() {
 
         {/* ── RIGHT SIDEBAR ──────────────────────────────────── */}
         {sideOpen && (
-          <div className="w-72 xl:w-80 flex-shrink-0 flex flex-col"
-               style={{ background: '#11111B', borderLeft: '1px solid rgba(255,255,255,0.08)' }}>
+          <div className="w-full lg:w-72 xl:w-80 flex-shrink-0 flex flex-col pb-24 lg:pb-0"
+               style={{ background: '#11111B', borderLeft: '1px solid rgba(255,255,255,0.08)', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+
+            {/* Raise hand / join stage / guest destinations */}
+            {!isOwner && user && stream.isLive && (
+              <div className="p-4 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+                <GuestStagePanel
+                  streamId={id!}
+                  wsLastMsg={stageMsg}
+                  shareUrl={`${window.location.origin}/streams/${id}`}
+                />
+              </div>
+            )}
 
             {/* Tip jar */}
             {(isTipping || paywallUnlocked) && (
@@ -423,6 +488,7 @@ export default function StreamView() {
           </div>
         )}
       </div>
+      </SlidingTabs>
     </div>
   );
 }

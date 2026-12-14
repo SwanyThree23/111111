@@ -95,7 +95,7 @@ export default function UserProfile() {
     return (
       <div className="max-w-4xl mx-auto space-y-6 animate-pulse">
         <div className="h-32 bg-white/5 rounded-2xl" />
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 xs:grid-cols-3 gap-3 sm:gap-4">
           {[1,2,3].map((i) => <div key={i} className="h-24 bg-white/5 rounded-2xl" />)}
         </div>
       </div>
@@ -200,7 +200,7 @@ export default function UserProfile() {
       </div>
 
       {/* Stats row */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 xs:grid-cols-3 gap-3 sm:gap-4">
         {[
           { label: 'Followers', value: profile._count.followers.toLocaleString(), icon: Users },
           { label: 'Following', value: profile._count.following.toLocaleString(), icon: Heart },

@@ -17,9 +17,10 @@ interface Props {
   onApprove: (requestId: string, slotId: string) => void;
   onKick: (requestId: string) => void;
   availableSlots: string[];
+  refreshSignal?: unknown;
 }
 
-export default function StageQueue({ streamId, onApprove, onKick, availableSlots }: Props) {
+export default function StageQueue({ streamId, onApprove, onKick, availableSlots, refreshSignal }: Props) {
   const [queue, setQueue] = useState<StageRequestItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [mutedSlots, setMutedSlots] = useState<Record<string, boolean>>({});
@@ -40,6 +41,8 @@ export default function StageQueue({ streamId, onApprove, onKick, availableSlots
     const interval = setInterval(fetchQueue, 5000);
     return () => clearInterval(interval);
   }, [fetchQueue]);
+
+  useEffect(() => { if (refreshSignal) fetchQueue(); }, [refreshSignal, fetchQueue]);
 
   const handleApprove = async (req: StageRequestItem) => {
     const slot = availableSlots[0];
@@ -132,7 +135,7 @@ export default function StageQueue({ streamId, onApprove, onKick, availableSlots
                   disabled={availableSlots.length === 0}
                   className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-green-800/40 border border-green-700/40 text-green-300 text-xs font-mono hover:bg-green-800/60 transition disabled:opacity-40 disabled:cursor-not-allowed"
                 >
-                  <CheckCircle className="w-3 h-3" /> Approve
+                  <CheckCircle className="w-3 h-3" /> Bring on stage
                 </button>
                 <button
                   onClick={() => handleReject(req)}

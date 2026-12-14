@@ -181,16 +181,16 @@ export default function Dashboard() {
       )}
 
       {/* Header */}
-      <div className="flex items-start justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-display text-4xl tracking-wider text-white">
+          <h1 className="font-display text-3xl sm:text-4xl tracking-wider text-white">
             DASHBOARD
           </h1>
           <p className="text-white/40 font-mono text-sm mt-1">
             Welcome back, <span className="text-gold">{user?.username || 'Creator'}</span>
           </p>
         </div>
-        <div className="flex gap-3">
+        <div className="flex gap-2 sm:gap-3 w-full xs:w-auto">
           <button
             onClick={() => navigate(`/watch-party/party-${Date.now()}`)}
             className="btn-ghost flex items-center gap-2 text-sm"
@@ -236,7 +236,7 @@ export default function Dashboard() {
             <Zap className="w-5 h-5 text-gold" />
             <h2 className="font-display text-xl tracking-wider text-white">REVENUE SPLIT</h2>
           </div>
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
             <div className="text-center p-4 bg-gold/5 border border-gold/10 rounded-xl">
               <p className="text-gold font-display text-3xl tracking-wider">90%</p>
               <p className="text-white/60 text-xs font-mono mt-1">Creator (you)</p>

@@ -21,6 +21,13 @@ import { useWebSocket } from '@/hooks/useWebSocket';
 import toast from 'react-hot-toast';
 import ParticipantTile, { PanelSlot } from '@/components/ParticipantTile';
 import StageQueue from '@/components/StageQueue';
+import ResponsiveTabs from '@/components/ResponsiveTabs';
+import GuestDestinationsCard from '@/components/GuestDestinationsCard';
+import GuestCrewPanel from '@/components/GuestCrewPanel';
+import SchedulePanel from '@/components/SchedulePanel';
+import NextRoomStrip from '@/components/NextRoomStrip';
+import KeyAgeRing from '@/components/KeyAgeRing';
+import { useCrew, fmtReach } from '@/hooks/useCrew';
 import HostControlsPanel from '@/components/HostControlsPanel';
 import BackstageRoom, { BackstageSessionItem } from '@/components/BackstageRoom';
 import DestinationsManager from '@/components/DestinationsManager';
@@ -100,6 +107,8 @@ export default function GoLive() {
   const [quality,  setQuality]  = useState<'1080p' | '720p' | '480p'>('1080p');
   const [showSettings, setShowSettings] = useState(false);
   const [streamKey, setStreamKey] = useState('');
+  const [keyIssuedAt, setKeyIssuedAt] = useState<string | undefined>();
+  const [rotateAfterDays, setRotateAfterDays] = useState(90);
   const [viewKey, setViewKey] = useState('');
   const [whepUrl,   setWhepUrl]   = useState('');
   const [keyLoading, setKeyLoading] = useState(true);
@@ -116,7 +125,7 @@ export default function GoLive() {
   const [duration, setDuration] = useState(0);
   const [liveStats, setLiveStats] = useState({ viewers: 0, bitrate: 0, fps: 30 });
   const durationRef = useRef<ReturnType<typeof setInterval>>();
-  const [sidebarTab, setSidebarTab] = useState<'chat' | 'queue' | 'backstage' | 'controls' | 'recordings'>('chat');
+  const [sidebarTab, setSidebarTab] = useState<'chat' | 'queue' | 'crew' | 'schedule' | 'backstage' | 'controls' | 'recordings'>('chat');
 
   // ── Watch Party YouTube slot state ───────────────────────────
   const [ytPlayStates, setYtPlayStates] = useState<Record<string, boolean>>({});
@@ -144,6 +153,8 @@ export default function GoLive() {
           fps:     msg.data?.fps ?? 30,
         });
       }
+      // Arrival toast: a guest was brought on stage (relay start re-sends the spotlight with channels, so skip those)
+      if (msg.type === 'guest_spotlight' && msg.data && (msg.data.channels?.length ?? 0) === 0) toast(`${msg.data.name} joined the stage`, { icon: '🎤' });
       // Switch to queue tab when a new stage request arrives
       if (msg.type === 'stage_request_new') setSidebarTab('queue');
       // Switch to backstage tab when a guest joins backstage
@@ -191,6 +202,8 @@ export default function GoLive() {
       setStreamKey(res.data.streamKey || '');
       setViewKey(res.data.viewKey || '');
       setWhepUrl(res.data.whepUrl || '');
+      setKeyIssuedAt(res.data.issuedAt);
+      if (res.data.rotateAfterDays) setRotateAfterDays(res.data.rotateAfterDays);
     } catch {
       setStreamKey('');
     } finally {
@@ -339,6 +352,20 @@ export default function GoLive() {
   };
 
   // ── Stage queue handlers ─────────────────────────────────────
+  // Press S in the studio to jump to the Schedule tab (ignored while typing)
+  useEffect(() => {
+    if (!isLive) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.key.toLowerCase() !== 's' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+      setSidebarTab('schedule');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isLive]);
+
+  const crewInfo = useCrew(isLive ? currentStreamId : null, wsLastMsg);
   const availableSlots = panelSlots.filter((s) => s.type === 'empty').map((s) => s.id);
 
   const handleStageApprove = (requestId: string, slotId: string) => {
@@ -364,7 +391,7 @@ export default function GoLive() {
   // ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ──
   if (isLive) {
     return (
-      <div className="h-screen flex flex-col text-white overflow-hidden" style={{ background: '#07070D' }}>
+      <div className="h-[100dvh] flex flex-col text-white overflow-hidden" style={{ background: '#07070D' }}>
 
         {/* ── RECONNECT BANNER ──────────────────────────────── */}
         {isReconnecting && (
@@ -375,7 +402,7 @@ export default function GoLive() {
         )}
 
         {/* ── TOP STATS BAR ─────────────────────────────────── */}
-        <div className="flex items-center gap-3 px-4 h-12 flex-shrink-0 overflow-x-auto"
+        <div className="flex items-center gap-3 px-3 sm:px-4 h-12 flex-shrink-0 overflow-x-auto no-scrollbar pt-safe"
              style={{ background: '#11111B', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
           {/* LIVE badge */}
           <div className="flex items-center gap-1.5 px-3 py-1 rounded-full flex-shrink-0"
@@ -383,6 +410,13 @@ export default function GoLive() {
             <span className="live-dot" />
             <span className="text-red-300 font-mono text-xs font-bold">LIVE</span>
           </div>
+
+          {crewInfo.guestChannels > 0 && (
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full flex-shrink-0 bg-gold/10 border border-gold/30" title="Self-reported followers of guest channels that are live right now">
+              <span className="text-gold font-mono text-[11px] font-bold">GUEST REACH {fmtReach(crewInfo.totalReach)}</span>
+              <span className="text-gold/60 font-mono text-[10px]">{crewInfo.guestChannels} ch</span>
+            </div>
+          )}
 
           {/* Platforms */}
           <div className="flex items-center gap-1 flex-shrink-0">
@@ -424,10 +458,10 @@ export default function GoLive() {
         </div>
 
         {/* ── CONTROL ROOM BODY ─────────────────────────────── */}
-        <div className="flex flex-1 min-h-0 p-2 gap-2 overflow-hidden">
+        <div className="flex flex-col lg:flex-row flex-1 min-h-0 p-2 gap-2 overflow-y-auto lg:overflow-hidden overscroll-contain pb-safe">
 
           {/* Left: preview + scene switcher */}
-          <div className="w-48 xl:w-56 flex-shrink-0 flex flex-col gap-2">
+          <div className="w-full lg:w-48 xl:w-56 flex-shrink-0 flex flex-col gap-2 order-3 lg:order-1">
             {/* Preview */}
             <div className="rounded-xl overflow-hidden relative flex-shrink-0"
                  style={{ aspectRatio: '16/9', background: '#0A0A0F', border: '1px solid rgba(255,255,255,0.08)' }}>
@@ -491,7 +525,7 @@ export default function GoLive() {
           </div>
 
           {/* Center: 20-slot panel grid */}
-          <div className="flex-1 min-w-0 flex flex-col gap-2 overflow-hidden">
+          <div className="flex-1 min-w-0 flex flex-col gap-2 lg:overflow-hidden order-1 lg:order-2 min-h-[55dvh] lg:min-h-0">
             {/* Panel header */}
             <div className="flex items-center justify-between flex-shrink-0">
               <div className="flex items-center gap-2">
@@ -553,7 +587,7 @@ export default function GoLive() {
           </div>
 
           {/* Right: tabbed sidebar — Queue / Backstage / Controls */}
-          <div className="w-56 xl:w-64 flex-shrink-0 flex flex-col gap-2 overflow-hidden">
+          <div className="w-full lg:w-56 xl:w-64 flex-shrink-0 flex flex-col gap-2 overflow-hidden order-2 lg:order-3 h-[75dvh] lg:h-auto">
 
             {/* Stream info strip */}
             <div className="rounded-xl px-3 py-2.5 flex-shrink-0"
@@ -603,32 +637,20 @@ export default function GoLive() {
               </button>
             </div>
 
-            {/* Tab selector */}
-            <div className="flex rounded-xl overflow-hidden flex-shrink-0"
-                 style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
-              {([
-                { id: 'chat'       as const, label: 'Chat'      },
-                { id: 'queue'      as const, label: 'Queue'    },
-                { id: 'backstage'  as const, label: 'Backstage'},
-                { id: 'controls'   as const, label: 'Controls' },
-                { id: 'recordings' as const, label: 'Recs'     },
-              ] as const).map(({ id, label }) => (
-                <button
-                  key={id}
-                  onClick={() => setSidebarTab(id)}
-                  className={`flex-1 py-1.5 text-[10px] font-mono transition ${
-                    sidebarTab === id
-                      ? 'bg-burgundy/40 text-white border-b border-burgundy-light/40'
-                      : 'text-white/30 hover:text-white/60'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {/* Tab content — scrollable */}
-            <div className="flex-1 overflow-y-auto space-y-2 min-h-0">
+            <ResponsiveTabs
+              className="flex-1"
+              active={sidebarTab}
+              onChange={setSidebarTab}
+              tabs={[
+                { id: 'chat', label: 'Chat' },
+                { id: 'queue', label: 'Queue' },
+                { id: 'crew', label: 'Guests' },
+                { id: 'schedule', label: 'Schedule' },
+                { id: 'backstage', label: 'Backstage' },
+                { id: 'controls', label: 'Controls' },
+                { id: 'recordings', label: 'Recs' },
+              ]}
+            >
               {sidebarTab === 'chat' && currentStreamId && (
                 <UnifiedChatPanel
                   streamId={currentStreamId}
@@ -638,13 +660,23 @@ export default function GoLive() {
                 />
               )}
               {sidebarTab === 'queue' && currentStreamId && (
+                <>
                 <StageQueue
                   streamId={currentStreamId}
                   onApprove={handleStageApprove}
                   onKick={handleStageKick}
                   availableSlots={availableSlots}
+                  refreshSignal={wsLastMsg?.type === 'stage_request_new' ? wsLastMsg : undefined}
                 />
+                <div className="mt-2"><GuestDestinationsCard streamId={currentStreamId} wsLastMsg={wsLastMsg} /></div>
+                </>
               )}
+
+              {sidebarTab === 'crew' && currentStreamId && (
+                <GuestCrewPanel streamId={currentStreamId} wsSend={wsSend} wsLastMsg={wsLastMsg} />
+              )}
+
+              {sidebarTab === 'schedule' && <SchedulePanel />}
 
               {sidebarTab === 'backstage' && currentStreamId && (
                 <BackstageRoom
@@ -690,7 +722,7 @@ export default function GoLive() {
               {sidebarTab === 'recordings' && (
                 <RecordingsPanel streamId={currentStreamId} />
               )}
-            </div>
+            </ResponsiveTabs>
 
             {/* End stream — always visible */}
             <div className="flex-shrink-0">
@@ -744,6 +776,15 @@ export default function GoLive() {
               <div className="p-5 space-y-4">
                 {addContentTab === 'guest' ? (
                   <>
+                    {currentStreamId && (
+                      <div>
+                        <p className="text-xs font-mono text-white/40 uppercase tracking-widest mb-2">Room link (viewers raise a hand here)</p>
+                        <div className="flex gap-2 items-center">
+                          <input value={`${window.location.origin}/streams/${currentStreamId}`} readOnly className="input flex-1 text-xs text-white/60" />
+                          <ShareSheet url={`${window.location.origin}/streams/${currentStreamId}`} title={title || 'Join my live room'} label="Share room" />
+                        </div>
+                      </div>
+                    )}
                     <div>
                       <p className="text-xs font-mono text-white/40 uppercase tracking-widest mb-2">VDO.Ninja Guest Link</p>
                       {vdoGuestUrl ? (
@@ -828,11 +869,12 @@ export default function GoLive() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto p-6">
-        <div className="grid grid-cols-12 gap-6">
+      <div className="max-w-7xl mx-auto p-3 xs:p-4 sm:p-6 pb-24">
+        <div className="mb-4"><NextRoomStrip /></div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6">
 
           {/* LEFT COLUMN */}
-          <div className="col-span-8 space-y-4">
+          <div className="lg:col-span-8 space-y-4 min-w-0">
             {/* Camera preview */}
             <div className="relative bg-black rounded-2xl overflow-hidden aspect-video border border-white/10">
               <video ref={videoRef} autoPlay playsInline muted className={`w-full h-full object-cover ${isCamOff ? 'hidden' : ''}`} />
@@ -857,7 +899,7 @@ export default function GoLive() {
             </div>
 
             {/* Device status */}
-            <div className="card flex gap-6 py-3">
+            <div className="card flex flex-wrap gap-x-6 gap-y-2 py-3">
               {[{ state: micPerm, label: 'Microphone' }, { state: camPerm, label: 'Camera' }].map(({ state, label }) => (
                 <div key={label} className="flex items-center gap-2">
                   {state === 'granted' ? <CheckCircle className="w-4 h-4 text-green-400" /> : state === 'denied' ? <AlertCircle className="w-4 h-4 text-red-400" /> : <Loader className="w-4 h-4 text-white/40 animate-spin" />}
@@ -867,7 +909,7 @@ export default function GoLive() {
             </div>
 
             {/* Controls */}
-            <div className="flex items-center justify-center gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-3">
               <button onClick={toggleMic} className={`p-4 rounded-2xl transition ${isMuted ? 'bg-red-900/60 text-red-300 border border-red-700/50' : 'bg-white/8 hover:bg-white/12 text-white'}`}>
                 {isMuted ? <MicOff className="w-6 h-6" /> : <Mic className="w-6 h-6" />}
               </button>
@@ -911,7 +953,10 @@ export default function GoLive() {
                   </div>
                 </div>
                 <div>
-                  <p className="text-xs font-mono text-white/40 mb-1.5">Stream Key</p>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <p className="text-xs font-mono text-white/40">Stream Key</p>
+                    <KeyAgeRing issuedAt={keyIssuedAt} rotateAfterDays={rotateAfterDays} onRotated={(k, at) => { setStreamKey(k); setKeyIssuedAt(at); }} />
+                  </div>
                   <div className="flex gap-2">
                     <div className="relative flex-1">
                       {keyLoading ? (
@@ -1011,7 +1056,7 @@ export default function GoLive() {
           </div>
 
           {/* RIGHT COLUMN */}
-          <div className="col-span-4 space-y-4">
+          <div className="lg:col-span-4 space-y-4 min-w-0">
             {/* Stream info */}
             <div className="card space-y-4">
               <h3 className="font-display text-xl tracking-wider text-white">STREAM INFO</h3>

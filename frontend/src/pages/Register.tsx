@@ -52,7 +52,7 @@ export default function Register() {
           <p className="text-white/40 font-mono text-sm mt-2">Join the Creator Network</p>
         </div>
 
-        <div className="bg-obsidian-50 border border-white/8 rounded-2xl p-8">
+        <div className="bg-obsidian-50 border border-white/8 rounded-2xl p-5 sm:p-8">
           <h2 className="text-xl font-semibold text-white mb-1">Create account</h2>
           <p className="text-white/40 text-sm font-mono mb-6">Start earning 90% on every tip</p>
 

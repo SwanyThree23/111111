@@ -33,7 +33,7 @@ export function useWebSocket(
         setIsReconnecting(false);
         attemptsRef.current = 0;
         setReconnectCount(0);
-        if (streamId) ws.send(JSON.stringify({ type: 'subscribe', streamId, role: options.role ?? 'guest' }));
+        if (streamId) ws.send(JSON.stringify({ type: 'subscribe', streamId, role: options.role ?? 'guest', token: localStorage.getItem('token') ?? undefined }));
         options.onConnect?.();
       };
 
@@ -75,7 +75,9 @@ export function useWebSocket(
 
   const sendMessage = useCallback((msg: any) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify(msg));
+      const needsAuth = msg && (msg.type === 'room_subscribe' || msg.type === 'backstage_join');
+      const token = needsAuth ? localStorage.getItem('token') ?? undefined : undefined;
+      wsRef.current.send(JSON.stringify(needsAuth ? { ...msg, token } : msg));
     }
   }, []);
 

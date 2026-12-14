@@ -12,8 +12,17 @@ rtmp {
     application live {
       live on;
       record off;
-      allow publish all;
-      allow play all;
+      allow publish all;   # gated by on_publish: only a known per-user key may publish
+      on_publish      __BACKEND_URL__/api/rtmp/on_publish?token=__HOOK_TOKEN__;
+      on_publish_done __BACKEND_URL__/api/rtmp/on_publish_done?token=__HOOK_TOKEN__;
+      notify_method post;
+
+      # Only the backend relay (private network) may pull the secret-keyed stream
+      allow play 127.0.0.1;
+      allow play 10.0.0.0/8;
+      allow play 172.16.0.0/12;
+      allow play 192.168.0.0/16;
+      deny play all;
     }
 
     # Internal public-playback copy. The backend relay pushes here keyed by the
@@ -22,6 +31,9 @@ rtmp {
       live on;
       record off;
       allow publish 127.0.0.1;
+      allow publish 10.0.0.0/8;       # backend relay (private network only)
+      allow publish 172.16.0.0/12;
+      allow publish 192.168.0.0/16;
       deny publish all;
       deny play all;
 
@@ -53,6 +65,9 @@ http {
     # Admin endpoints: localhost only
     location /stat {
       allow 127.0.0.1;
+      allow 10.0.0.0/8;       # backend ingest probe (private network only)
+      allow 172.16.0.0/12;
+      allow 192.168.0.0/16;
       deny all;
       rtmp_stat all;
     }

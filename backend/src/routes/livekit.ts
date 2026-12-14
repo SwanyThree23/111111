@@ -5,6 +5,7 @@ import { liveKitService } from '../services/livekit-service';
 import { saveModAction, getBannedUsers, getChatHistory, saveChatMessage } from '../services/supabase';
 import { translationService } from '../services/translation-service';
 import { logger } from '../config/logger';
+import { prisma } from '../server';
 
 const router = Router();
 
@@ -14,15 +15,23 @@ router.post('/token', authenticateToken, async (req: AuthRequest, res) => {
   try {
     const schema = z.object({
       roomName: z.string(),
-      isHost: z.boolean().optional(),
     });
     const data = schema.parse(req.body);
+
+    // Host privileges are derived server-side, never taken from the request:
+    // only the owner of stream `stream-<id>` gets room admin/record grants.
+    let isHost = false;
+    const m = /^stream-([\w-]+)$/.exec(data.roomName);
+    if (m) {
+      const owned = await prisma.stream.findFirst({ where: { id: m[1], userId: req.user!.id }, select: { id: true } });
+      isHost = !!owned;
+    }
 
     const token = liveKitService.generateToken({
       roomName: data.roomName,
       participantName: req.user!.email.split('@')[0],
       participantId: req.user!.id,
-      isHost: data.isHost ?? req.user!.role === 'admin',
+      isHost,
       canPublish: true,
       canSubscribe: true,
       canScreenShare: true,

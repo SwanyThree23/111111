@@ -1,6 +1,7 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import { prisma } from './server';
 import { logger } from './config/logger';
+import jwt from 'jsonwebtoken';
 
 interface Client {
   ws: WebSocket;
@@ -8,9 +9,28 @@ interface Client {
   roomId?: string;
   userId?: string;
   role?: 'host' | 'guest';  // set when subscribing
+  pingSentAt?: number;
+  rtt: number[];            // recent connection round-trip samples (ms), oldest first
 }
 
+const RTT_HISTORY = 30;
+
 const clients = new Set<Client>();
+
+function verifyToken(token: unknown): string | undefined {
+  if (typeof token !== 'string' || !token) return undefined;
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'fallback-secret') as { id?: string };
+    return decoded.id;
+  } catch {
+    return undefined;
+  }
+}
+
+// Host = verified user who owns the stream they are subscribed to.
+function isHost(client: Client, streamId: unknown): boolean {
+  return client.role === 'host' && !!client.userId && client.streamId === streamId;
+}
 
 // Real-time viewer count per stream (streamId → count)
 const viewerCounts = new Map<string, number>();
@@ -30,7 +50,7 @@ function decrementViewers(streamId: string): number {
 
 export function setupWebSocket(wss: WebSocketServer): void {
   wss.on('connection', (ws: WebSocket) => {
-    const client: Client = { ws };
+    const client: Client = { ws, rtt: [] };
     clients.add(client);
     logger.info(`WebSocket client connected. Total: ${clients.size}`);
 
@@ -40,9 +60,14 @@ export function setupWebSocket(wss: WebSocketServer): void {
         switch (msg.type) {
           // ── Stream subscriptions ──────────────────────────────
           case 'subscribe': {
+            if (typeof msg.streamId !== 'string') break;
+            if (client.streamId) { // re-subscribe: drop the previous count
+              decrementViewers(client.streamId);
+            }
+            // Identity comes from a verified JWT only. Never trust client userId/role.
+            client.userId = verifyToken(msg.token);
+            client.role   = 'guest';
             client.streamId = msg.streamId;
-            client.userId   = msg.userId;
-            client.role     = msg.role ?? 'guest';
             const count = incrementViewers(msg.streamId);
             ws.send(JSON.stringify({ type: 'subscribed', streamId: msg.streamId }));
             broadcast(msg.streamId, { type: 'viewer_count', streamId: msg.streamId, count });
@@ -50,6 +75,18 @@ export function setupWebSocket(wss: WebSocketServer): void {
               where: { id: msg.streamId },
               data:  { currentViewers: count },
             }).catch(() => { /* ignore */ });
+            if (msg.role === 'host' && client.userId) {
+              const sid = msg.streamId;
+              const uid = client.userId;
+              prisma.stream.findFirst({ where: { id: sid, userId: uid }, select: { id: true } })
+                .then((owned) => {
+                  if (owned && client.streamId === sid && client.userId === uid) {
+                    client.role = 'host';
+                    ws.send(JSON.stringify({ type: 'host_verified', streamId: sid }));
+                  }
+                })
+                .catch(() => { /* stays guest */ });
+            }
             break;
           }
           case 'unsubscribe': {
@@ -68,8 +105,9 @@ export function setupWebSocket(wss: WebSocketServer): void {
 
           // ── Watch Party room subscriptions ────────────────────
           case 'room_subscribe':
+            if (typeof msg.roomId !== 'string') break;
             client.roomId = msg.roomId;
-            client.userId = msg.userId;
+            client.userId = verifyToken(msg.token) ?? client.userId;
             ws.send(JSON.stringify({ type: 'room_subscribed', roomId: msg.roomId }));
             break;
           case 'room_unsubscribe':
@@ -83,16 +121,19 @@ export function setupWebSocket(wss: WebSocketServer): void {
           case 'room_meta_update':
           case 'room_participant_join':
           case 'room_participant_leave':
-            if (msg.roomId) broadcastRoom(msg.roomId, msg, ws);
+            // Only authenticated members of that room may relay into it
+            if (client.userId && typeof msg.roomId === 'string' && client.roomId === msg.roomId) {
+              broadcastRoom(msg.roomId, msg, ws);
+            }
             break;
 
           // ── Backstage channel ─────────────────────────────────
           case 'backstage_join':
             // Guest joins the backstage waiting room for a stream
+            if (!client.userId || typeof msg.streamId !== 'string') break;
             client.roomId = 'backstage:' + msg.streamId;
-            client.userId = msg.userId;
             broadcastRoom('backstage:' + msg.streamId,
-              { type: 'backstage_participant_join', userId: msg.userId, name: msg.name, sessionId: msg.sessionId },
+              { type: 'backstage_participant_join', userId: client.userId, name: String(msg.name ?? '').slice(0, 60), sessionId: msg.sessionId },
               ws);
             ws.send(JSON.stringify({ type: 'backstage_joined', streamId: msg.streamId }));
             break;
@@ -108,11 +149,11 @@ export function setupWebSocket(wss: WebSocketServer): void {
 
           case 'backstage_chat':
             // Host or backstage guest sends a message visible only in backstage
-            if (msg.streamId) {
+            if (client.userId && typeof msg.streamId === 'string' && client.roomId === 'backstage:' + msg.streamId) {
               broadcastRoom('backstage:' + msg.streamId, {
                 type: 'backstage_chat',
-                from: msg.from,
-                text: msg.text,
+                from: client.userId,
+                text: String(msg.text ?? '').slice(0, 500),
                 ts:   Date.now(),
               });
             }
@@ -122,7 +163,7 @@ export function setupWebSocket(wss: WebSocketServer): void {
           // Host sends control commands; server relays to target guest only
           case 'host_control':
             // action: 'mute' | 'unmute' | 'set_volume' | 'kick' | 'move_to_stage'
-            if (msg.streamId && msg.targetUserId) {
+            if (isHost(client, msg.streamId) && msg.targetUserId) {
               sendToUser(msg.targetUserId, msg.streamId, {
                 type:   'host_control',
                 action: msg.action,
@@ -134,7 +175,7 @@ export function setupWebSocket(wss: WebSocketServer): void {
           // ── Watch Party sync (host → all stream subscribers) ──
           case 'watch_sync':
             // Host broadcasts YouTube slot state; relay to all stream viewers
-            if (msg.streamId) {
+            if (isHost(client, msg.streamId)) {
               broadcast(msg.streamId, {
                 type:      'watch_sync',
                 slotId:    msg.slotId,
@@ -146,18 +187,7 @@ export function setupWebSocket(wss: WebSocketServer): void {
             }
             break;
 
-          // ── Stage queue realtime push ──────────────────────────
-          case 'stage_request':
-            // Guest notifies host of a new stage request
-            if (msg.streamId) {
-              broadcastToHost(msg.streamId, {
-                type:      'stage_request_new',
-                requestId: msg.requestId,
-                name:      msg.name,
-                userId:    msg.userId,
-              });
-            }
-            break;
+          // stage_request pushes are server-originated only (see notifyHost)
 
           case 'ping':
             ws.send(JSON.stringify({ type: 'pong', timestamp: Date.now() }));
@@ -168,6 +198,14 @@ export function setupWebSocket(wss: WebSocketServer): void {
         }
       } catch {
         logger.warn('Failed to parse WebSocket message');
+      }
+    });
+
+    ws.on('pong', () => {
+      if (client.pingSentAt) {
+        client.rtt.push(Date.now() - client.pingSentAt);
+        if (client.rtt.length > RTT_HISTORY) client.rtt.shift();
+        client.pingSentAt = undefined;
       }
     });
 
@@ -282,6 +320,41 @@ function broadcastToHost(streamId: string, payload: object): void {
 
 export function broadcastHostControl(streamId: string, targetUserId: string, action: string, value?: number): void {
   sendToUser(targetUserId, streamId, { type: 'host_control', action, value });
+}
+
+// Server-originated pushes to a verified host / a verified user
+export function notifyHost(streamId: string, payload: object): void {
+  broadcastToHost(streamId, payload);
+}
+
+export function notifyUser(streamId: string, userId: string, payload: object): void {
+  sendToUser(userId, streamId, payload);
+}
+
+// Protocol-level ping every 5s: this measures client↔server connection latency, not media latency.
+setInterval(() => {
+  for (const c of clients) {
+    if (c.ws.readyState === WebSocket.OPEN && c.userId && c.streamId) {
+      c.pingSentAt = Date.now();
+      try { c.ws.ping(); } catch { /* closing */ }
+    }
+  }
+}, 5000).unref();
+
+export function getLatencyHistory(streamId: string, userIds: string[]): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const c of clients) {
+    if (c.streamId === streamId && c.userId && userIds.includes(c.userId) && c.rtt.length) out[c.userId] = [...c.rtt];
+  }
+  return out;
+}
+
+export function broadcastGuestSpotlight(streamId: string, data: object): void {
+  broadcast(streamId, { type: 'guest_spotlight', streamId, data, timestamp: Date.now() });
+}
+
+export function broadcastStageOrder(streamId: string, order: string[]): void {
+  broadcast(streamId, { type: 'stage_order', streamId, order });
 }
 
 export function broadcastStageRequestUpdate(streamId: string, event: object): void {

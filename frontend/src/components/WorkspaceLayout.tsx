@@ -11,7 +11,7 @@ import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
 import { RoleGate } from './RoleGate';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
-import BottomTabBar from './BottomTabBar';
+import BottomTabBar, { SwipeTabsMain } from './BottomTabBar';
 import MobileDrawer from './MobileDrawer';
 import api from '@/utils/api';
 
@@ -80,7 +80,7 @@ function WorkspaceLayoutInner() {
         </header>
         <MobileDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)}
           workspaceSlug={workspaceSlug} workspaceName={workspace?.name} />
-        <main className="pt-14 pb-16 px-4 min-h-screen"><Outlet /></main>
+        <SwipeTabsMain className="pt-14 pb-24 px-3 xs:px-4 min-h-[100dvh]"><Outlet /></SwipeTabsMain>
         <BottomTabBar />
       </div>
     );

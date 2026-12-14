@@ -1,5 +1,6 @@
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useNavigate } from 'react-router-dom';
+import { useSwipeTabs } from '@/hooks/useSwipeTabs';
 import {
   LayoutDashboard, Video, Settings, Radio, Compass,
   Zap, BarChart3, DollarSign, Users,
@@ -25,7 +26,7 @@ export default function BottomTabBar() {
     return (
       <div
         className="fixed bottom-0 left-0 right-0 z-50 flex items-end"
-        style={{ background: '#12121C', borderTop: '1px solid rgba(255,255,255,0.08)', paddingBottom: 'env(safe-area-inset-bottom)' }}
+        style={{ background: 'rgba(14,14,22,0.82)', backdropFilter: 'blur(18px) saturate(140%)', WebkitBackdropFilter: 'blur(18px) saturate(140%)', borderTop: '1px solid rgba(255,255,255,0.08)', paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
         {WS_TABS.map((tab) => {
           const active = location.pathname.startsWith(tab.href);
@@ -43,8 +44,8 @@ export default function BottomTabBar() {
             );
           }
           return (
-            <Link key={tab.name} to={tab.href} className="flex-1 flex flex-col items-center justify-center py-3 gap-1 transition-colors">
-              <tab.icon className={`w-5 h-5 transition-colors ${active ? 'text-gold' : 'text-white/30'}`} />
+            <Link key={tab.name} to={tab.href} onClick={() => { try { navigator.vibrate?.(6); } catch { /* unsupported */ } }} className="flex-1 flex flex-col items-center justify-center py-3 gap-1 transition-colors min-h-[56px]">
+              <tab.icon key={active ? 'on' : 'off'} className={`w-5 h-5 transition-colors ${active ? 'text-gold tab-bump' : 'text-white/30'}`} />
               <span className={`text-[10px] font-mono transition-colors ${active ? 'text-gold' : 'text-white/30'}`}>{tab.name}</span>
             </Link>
           );
@@ -65,7 +66,7 @@ export default function BottomTabBar() {
   return (
     <div
       className="fixed bottom-0 left-0 right-0 z-50 flex items-end"
-      style={{ background: '#12121C', borderTop: '1px solid rgba(255,255,255,0.08)', paddingBottom: 'env(safe-area-inset-bottom)' }}
+      style={{ background: 'rgba(14,14,22,0.82)', backdropFilter: 'blur(18px) saturate(140%)', WebkitBackdropFilter: 'blur(18px) saturate(140%)', borderTop: '1px solid rgba(255,255,255,0.08)', paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       {TABS.map((tab) => {
         const active = location.pathname === tab.href || location.pathname.startsWith(tab.href + '/');
@@ -83,12 +84,28 @@ export default function BottomTabBar() {
           );
         }
         return (
-          <Link key={tab.name} to={tab.href} className="flex-1 flex flex-col items-center justify-center py-3 gap-1 transition-colors">
-            <tab.icon className={`w-5 h-5 transition-colors ${active ? 'text-gold' : 'text-white/30'}`} />
+          <Link key={tab.name} to={tab.href} onClick={() => { try { navigator.vibrate?.(6); } catch { /* unsupported */ } }} className="flex-1 flex flex-col items-center justify-center py-3 gap-1 transition-colors min-h-[56px]">
+            <tab.icon key={active ? 'on' : 'off'} className={`w-5 h-5 transition-colors ${active ? 'text-gold tab-bump' : 'text-white/30'}`} />
             <span className={`text-[10px] font-mono transition-colors ${active ? 'text-gold' : 'text-white/30'}`}>{tab.name}</span>
           </Link>
         );
       })}
     </div>
   );
+}
+
+const PERSONAL_HREFS = ['/dashboard', '/discover', '/go-live', '/streams', '/settings'] as const;
+
+// Wraps page content on mobile: swipe left/right on a top-level tab page to move to the neighbouring tab.
+export function SwipeTabsMain({ className, children }: { className?: string; children: React.ReactNode }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const slug = useParams<{ workspaceSlug?: string }>().workspaceSlug;
+  const hrefs: string[] = slug
+    ? ['overview', 'content', 'live-control', 'analytics', 'monetization'].map((t) => `/dashboard/${slug}/${t}`)
+    : [...PERSONAL_HREFS];
+  const active = hrefs.find((h) => location.pathname === h) ?? '';
+  const swipe = useSwipeTabs(hrefs, active, (h: string) => navigate(h));
+  // Only the exact top-level tab pages swipe; detail pages (e.g. /streams/:id) keep native gestures.
+  return <main className={className} {...(active ? swipe : {})}>{children}</main>;
 }

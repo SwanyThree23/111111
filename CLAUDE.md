@@ -81,6 +81,25 @@ Dark-first. No light mode.
 - WHEP watch endpoint (`GET /api/whep/:viewKey`, public key) — viewer playback
 - LiveKit SFU tokens for both WHIP and WHEP
 
+### Guest Destinations & stage
+- Host opt-in per stream (`PUT /api/streams/:id/guest-destinations`); approved guests opt in themselves (`PUT /api/stage/:streamId/relay`). One independent ffmpeg per guest (`services/guest-relay.ts`) copies the host's `live/<streamKey>` input to that guest's own `StreamDestination` rows. Keys are decrypted only at spawn; host sees platform labels only (`GET /stage/:streamId/relays`). Max 10 guest relays/stream; stopped on leave/kick/stream stop; restarted when the guest edits destinations
+- Custom destination URLs must be public `rtmp(s)://` (`isSafeRtmpUrl`): no file:/http:, loopback, private ranges, credentials
+- Raise hand (viewer, `GuestStagePanel`) → host WS push `stage_request_new` → one-tap "Bring on stage" → guest WS push `stage_approved` with the VDO.Ninja guest link. Guest name is the authenticated username, never client-supplied
+- WebSocket identity comes from a JWT in `subscribe`; `role:'host'` is granted only if the user owns the stream (`host_verified`). `host_control`, `watch_sync`, room/backstage relays require it. LiveKit token `isHost` is derived server-side (owner of `stream-<id>`)
+
+- Co-stream surfaces: `GuestSpotlight` (WS `guest_spotlight` on approval and again when the guest starts relaying), viewer `CostreamCards` (`GET /stage/:id/costreams`: only guests actively relaying; channel links open in a new tab), Discover "guest channels" badge (`guestChannels` on `/streams/public`), studio header "guest reach". Reach = sum of guest-entered `StreamDestination.followers` (SELF-REPORTED, unverified; label it as such). `channelUrl` is validated https on the platform's domain and only exposed while the guest relays
+- Studio: `GuestCrewPanel` (Guests tab; drag or arrows to set stage order via `PUT /stage/:id/order`, mute via `host_control`, remove, latency history from `GET /stage/:id/crew`). Latency is WebSocket ping RTT per guest (connection latency to our server, sampled every 5s, last 30), not media latency
+- Green room: `GuestStagePanel` lists the user's saved platforms and states they go live only after approval + opt-in. Phone: owner's StreamView has Watch/Studio `SlidingTabs` with swipe
+
+- Schedule: `GET /streams/schedule` (rooms + expected guests = pending/approved stage requests), `GET /streams/schedule.ics` (iCalendar, 1h events), reschedule via `PATCH /streams/:id {scheduledAt}` (409 once a room has started). `SchedulePanel` (studio Schedule tab, press S): month view with hover/tap preview, pointer-drag a room's dot to another day (keeps time of day), month/year jump, "starting in" chips (pulse in the final hour). `NextRoomStrip` on pre-live Go Live
+- Stage order: guests can be pinned (`PUT /stage/:id/pin`, pinned sort first); host tile is first unless `Stream.hostFirst` is turned off (`PUT /streams/:id/host-first`). Viewers see the order in `LineupStrip` (`GET /stage/:id/lineup`)
+- `KeyAgeRing`: ADVISORY key age (`User.streamKeyIssuedAt`, `STREAM_KEY_ROTATE_DAYS`, default 90). The publish key does NOT expire; re-minting (`POST /streams/rotate-key`) invalidates the old key immediately. Existing users' age starts at migration time. Studio tab shows an ingest status dot (LIVE green / STARTING amber = no encoder / ERROR red)
+
+### RTMP ingest lifecycle
+- nginx `on_publish` / `on_publish_done` hooks call `POST /api/rtmp/*?token=$RTMP_HOOK_TOKEN`; unknown keys are rejected at ingest. Hooks are disabled (403) until `RTMP_HOOK_TOKEN` is set. nginx.conf is a template filled by `entrypoint.sh`
+- `startStream` only arms (STARTING); the relay launches when the encoder publishes; LIVE is set on the first ffmpeg progress frame; encoder drop returns to STARTING (OBS may reconnect); relay errors retry 3x then ERROR; boot reconciles stale rows
+- Env: `RTMP_HOOK_TOKEN`, `RTMP_INGEST_URL`, `RTMP_HLS_URL`, `RTMP_STAT_URL`, `TRUST_PROXY`, `API_RATE_LIMIT` (default 3000/15min), `AUTH_RATE_LIMIT` (default 50/15min)
+
 ### Recording
 - Per-guest recording: MediaRecorder 5-min chunks → S3 via multer
 - RecordingsPanel: grouped by guest, presigned download URLs
@@ -121,6 +140,11 @@ Dark-first. No light mode.
 - Creators save PayPal/Cash App/Venmo/Zelle/Chime handles (`PUT /api/users/me/payment-handles`, validated); public read at `GET /api/users/:username/payment-handles`
 - `DirectPayPanel` (viewer, under TipJar) deep-links or copies handles; `PaymentHandlesForm` in Settings → Payments
 - `ShareSheet`: native share, else Facebook/X/WhatsApp/Telegram/Snapchat links + copy link. Shares `/embed/:viewKey` (public, no login/app needed)
+
+### Mobile UX
+- `xs` breakpoint (380px). Below it, `ResponsiveTabs` collapses pills into an accordion picker; above, scrollable pills. Touch swipe left/right switches tabs (`useSwipeTabs`; ignores inputs, horizontally scrollable areas and mostly-vertical drags). `SwipeTabsMain` swipes between bottom-tab pages (top-level tab routes only)
+- `MiniAudioProvider` (in `main.tsx`) owns one `<audio>` + hls.js above the router: viewers tap the headphones button in StreamView to keep listening across pages; `MiniAudioPlayer` bar sits above the bottom tab bar; Media Session API for lock-screen controls
+- GoLive control room stacks vertically below `lg`; glass/gradient card styles, 44px touch targets, 16px inputs (no iOS zoom), safe-area insets, `dvh` heights
 
 ### Panel UX
 - Expand/collapse any tile (host hover button) to a full-width row
@@ -178,7 +202,9 @@ HLS_RELAY=true              # optional — relay public streams to nginx 'hls' a
 - Supabase: some older services still reference it (watchparty route, supabase.ts)
 - LiveKit, Stripe, S3 require real keys to test end-to-end
 - Real clip rendering is mock — needs a video vendor
-- Stage approval doesn't yet auto-move guest into LiveKit room
+- Guests join via the VDO.Ninja link; LiveKit panel video is not wired (no `livekit-client` in the frontend)
+- Prisma migrations have no baseline: use `prisma db push` on a fresh DB (`migrate deploy` fails)
+- WHEP "backed by LiveKit" is unverified (LiveKit has no generic WHEP endpoint); nginx-rtmp image `tiangolo/nginx-rtmp` build untested here
 - Viewer polls / scoreboard poll every 4s (not live push)
 - Kick chat ingestion not built (no public API; needs the undocumented chatroom lookup)
 - `/streams/:id` is behind login; only `/embed/:viewKey` is public for outsiders

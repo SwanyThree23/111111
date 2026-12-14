@@ -58,7 +58,7 @@ export default function RoomCustomizer({ open, onClose, meta, onChange, roomUrl 
 
       {/* Drawer */}
       <div
-        className="fixed top-0 right-0 bottom-0 z-50 w-80 flex flex-col"
+        className="fixed top-0 right-0 bottom-0 z-50 w-80 max-w-[92vw] flex flex-col"
         style={{ background: '#0D0D18', borderLeft: '1px solid rgba(255,255,255,0.10)' }}
       >
         {/* Header */}

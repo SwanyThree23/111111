@@ -141,12 +141,12 @@ export default function WorkspaceAnalytics() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 p-1 rounded-xl bg-white/5 border border-white/10 mb-6 w-fit">
+      <div className="flex gap-1 p-1 rounded-xl bg-white/5 border border-white/10 mb-6 w-fit max-w-full overflow-x-auto no-scrollbar">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             onClick={() => setTab(id)}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition ${
+            className={`flex items-center gap-1.5 px-4 min-h-[40px] whitespace-nowrap rounded-lg text-sm font-medium transition ${
               tab === id ? 'bg-white/10 text-white' : 'text-white/40 hover:text-white/60'
             }`}
           >
