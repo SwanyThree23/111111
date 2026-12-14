@@ -77,8 +77,8 @@ Dark-first. No light mode.
 ### Streaming
 - fluent-ffmpeg relay to multiple RTMP destinations
 - StreamDestination model: AES-256-GCM encrypted keys, 10-destination limit
-- WHIP ingest endpoint (`POST /api/whip/:streamKey`) — OBS 30+ publish
-- WHEP watch endpoint (`GET /api/whep/:streamKey`) — viewer playback
+- WHIP ingest endpoint (`POST /api/whip/:streamKey`, secret key) — OBS 30+ publish
+- WHEP watch endpoint (`GET /api/whep/:viewKey`, public key) — viewer playback
 - LiveKit SFU tokens for both WHIP and WHEP
 
 ### Recording
@@ -87,8 +87,8 @@ Dark-first. No light mode.
 - GuestRecording Prisma model with S3 key index
 
 ### Embed & Overlay
-- EmbedPlayer (`/embed/:streamKey`): public WHEP iframe, postMessage API
-- AlertOverlay (`/alerts/:streamKey`): OBS browser-source, animated alert queue
+- EmbedPlayer (`/embed/:viewKey`): public WHEP iframe, postMessage API
+- AlertOverlay (`/alerts/:viewKey`; resolves viewKey → streamId via `GET /api/embed/:viewKey/info`): OBS browser-source, animated alert queue
   - Alert types: tip (gold), follow (purple), guest_join (green), sub (blue)
   - `broadcastAlert()` triggered from payments (tip) and stage (guest_join)
 
@@ -97,6 +97,8 @@ Dark-first. No light mode.
 - Pinned message banner with host pin/unpin
 - Chat source config: YouTube handle, Twitch/Kick channel
 - YouTube Live Chat polling: `chat-poller.ts` — polls every 5s when live
+- Twitch chat: `twitch-chat.ts` — anonymous read-only IRC (no OAuth), auto-reconnect; parser in `twitch-irc.ts`. Channel names validated against `TWITCH_CHANNEL_RE` before use in IRC commands
+- Chat sources are set via `POST /api/chat/:streamId/sources` (validated; empty string clears) and take effect immediately if already live
 
 ### Watch Party
 - Watch Party slot in GoLive panel: YouTube URL/ID → `type: 'youtube'` tile
@@ -171,7 +173,7 @@ YOUTUBE_API_KEY             # optional — enables Live Chat polling
 - Real clip rendering is mock — needs a video vendor
 - Stage approval doesn't yet auto-move guest into LiveKit room
 - Viewer polls / scoreboard poll every 4s (not live push)
-- Twitch/Kick chat polling not yet built (YouTube only)
+- Kick chat ingestion not built (no public API; needs the undocumented chatroom lookup)
 - StreamView HLS URL is built from streamKey (exposes publish key to viewers; hidden for non-owners so currently broken for them)
 - `/streams/:id` is behind login; only `/embed/:viewKey` is public for outsiders
 - 10-minute video posts not built

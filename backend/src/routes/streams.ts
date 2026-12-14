@@ -6,6 +6,7 @@ import { authenticateToken, optionalAuth, AuthRequest } from '../middleware/auth
 import { getOrCreateUserKeys, rotateStreamKey } from '../utils/userKeys';
 import { streamManager } from '../services/stream-manager';
 import { startYouTubeChat, stopYouTubeChat } from '../services/chat-poller';
+import { startTwitchChat, stopTwitchChat } from '../services/twitch-chat';
 import { logger } from '../config/logger';
 
 const router = Router();
@@ -281,6 +282,7 @@ router.post('/:id/start', authenticateToken, async (req: AuthRequest, res: Respo
     if (stream.youtubeHandle) {
       startYouTubeChat(req.params.id, stream.youtubeHandle).catch(() => {});
     }
+    if (stream.twitchChannel) startTwitchChat(req.params.id, stream.twitchChannel);
     res.json({ message: 'Stream started' });
   } catch (err: any) {
     logger.error('Start stream error:', err);
@@ -298,6 +300,7 @@ router.post('/:id/stop', authenticateToken, async (req: AuthRequest, res: Respon
 
     await streamManager.stopStream(req.params.id);
     stopYouTubeChat(req.params.id);
+    stopTwitchChat(req.params.id);
     res.json({ message: 'Stream stopped' });
   } catch (err: any) {
     logger.error('Stop stream error:', err);
