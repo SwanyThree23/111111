@@ -1,0 +1,6 @@
+ALTER TABLE "User"
+  ADD COLUMN IF NOT EXISTS "paypalHandle"  TEXT,
+  ADD COLUMN IF NOT EXISTS "cashappHandle" TEXT,
+  ADD COLUMN IF NOT EXISTS "venmoHandle"   TEXT,
+  ADD COLUMN IF NOT EXISTS "zelleContact"  TEXT,
+  ADD COLUMN IF NOT EXISTS "chimeHandle"   TEXT;

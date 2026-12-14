@@ -100,9 +100,9 @@ function App() {
         element={isAuthenticated ? <GoLive /> : <Navigate to="/login" />}
       />
       {/* Public embeddable player — no auth needed */}
-      <Route path="/embed/:streamKey"  element={<EmbedPlayer />} />
+      <Route path="/embed/:viewKey"  element={<EmbedPlayer />} />
       {/* OBS browser-source alert overlay — transparent bg, no auth needed */}
-      <Route path="/alerts/:streamKey" element={<AlertOverlay />} />
+      <Route path="/alerts/:viewKey" element={<AlertOverlay />} />
 
       {/* Public profile and discover — accessible without login when inside layout */}
       <Route

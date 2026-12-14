@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Mic, MicOff, Pin, UserX, Plus, Tv2, Crown, Volume2, X, Play } from 'lucide-react';
+import { Mic, MicOff, Pin, UserX, Plus, Tv2, Crown, Volume2, X, Play, Maximize2, Minimize2 } from 'lucide-react';
 
 export type SlotType = 'camera' | 'youtube' | 'screen' | 'empty';
 
@@ -23,6 +23,9 @@ interface ParticipantTileProps {
   isCurrentUserHost: boolean;
   isSpotlight?: boolean;
   isYtPlaying?: boolean;
+  isExpanded?: boolean;
+  audioOnly?: boolean;
+  onExpand?: (slotId: string) => void;
   onAddContent: (slotId: string) => void;
   onMute: (slotId: string) => void;
   onKick: (slotId: string) => void;
@@ -33,6 +36,7 @@ interface ParticipantTileProps {
 
 export default function ParticipantTile({
   slot, isCurrentUserHost, isSpotlight = false, isYtPlaying = false,
+  isExpanded = false, audioOnly = false, onExpand,
   onAddContent, onMute, onKick, onPin, onClear, onYtTogglePlay,
 }: ParticipantTileProps) {
   const [hovered, setHovered] = useState(false);
@@ -121,7 +125,7 @@ export default function ParticipantTile({
         )}
 
         {isCurrentUserHost && hovered && (
-          <TileControls slot={slot} showMute={false} onPin={onPin} onRemove={onClear} onMute={onMute} />
+          <TileControls slot={slot} showMute={false} onPin={onPin} onRemove={onClear} onMute={onMute} onExpand={onExpand} isExpanded={isExpanded} />
         )}
       </div>
     );
@@ -157,6 +161,11 @@ export default function ParticipantTile({
             <span className="text-[8px] font-mono text-white font-bold">REC</span>
           </div>
         )}
+        {audioOnly && (
+          <div className="px-1.5 py-0.5 rounded bg-white/10 backdrop-blur-sm">
+            <span className="text-[8px] font-mono text-white/70 font-bold">AUDIO</span>
+          </div>
+        )}
         {slot.isHost && (
           <div className="flex items-center gap-0.5 px-1 py-0.5 rounded bg-gold/20 backdrop-blur-sm">
             <Crown className="w-2.5 h-2.5 text-gold" />
@@ -189,7 +198,7 @@ export default function ParticipantTile({
       )}
 
       {isCurrentUserHost && hovered && (
-        <TileControls slot={slot} showMute onPin={onPin} onRemove={onKick} onMute={onMute} />
+        <TileControls slot={slot} showMute onPin={onPin} onRemove={onKick} onMute={onMute} onExpand={onExpand} isExpanded={isExpanded} />
       )}
     </div>
   );
@@ -197,10 +206,12 @@ export default function ParticipantTile({
 
 // ── SHARED HOST CONTROLS OVERLAY ──────────────────────────────
 function TileControls({
-  slot, showMute, onPin, onRemove, onMute,
+  slot, showMute, onPin, onRemove, onMute, onExpand, isExpanded,
 }: {
   slot: PanelSlot;
   showMute: boolean;
+  onExpand?: (id: string) => void;
+  isExpanded?: boolean;
   onPin: (id: string) => void;
   onRemove: (id: string) => void;
   onMute: (id: string) => void;
@@ -210,6 +221,15 @@ function TileControls({
       className="absolute top-2 right-2 flex flex-col gap-1"
       onClick={(e) => e.stopPropagation()}
     >
+      {onExpand && (
+        <button
+          onClick={() => onExpand(slot.id)}
+          title={isExpanded ? 'Collapse' : 'Expand'}
+          className="w-6 h-6 rounded-md bg-black/75 backdrop-blur-sm flex items-center justify-center hover:bg-gold/50 transition"
+        >
+          {isExpanded ? <Minimize2 className="w-3 h-3 text-gold" /> : <Maximize2 className="w-3 h-3 text-white/60" />}
+        </button>
+      )}
       <button
         onClick={() => onPin(slot.id)}
         title={slot.isPinned ? 'Unpin' : 'Pin / Spotlight'}

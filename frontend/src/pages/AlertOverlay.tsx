@@ -91,7 +91,7 @@ function AlertCard({ alert, onDone }: { alert: Alert; onDone: () => void }) {
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function AlertOverlay() {
-  const { streamKey } = useParams<{ streamKey: string }>();
+  const { viewKey } = useParams<{ viewKey: string }>();
   const [queue,    setQueue]    = useState<Alert[]>([]);
   const [current,  setCurrent]  = useState<Alert | null>(null);
   const queueRef = useRef<Alert[]>([]);
@@ -117,16 +117,25 @@ export default function AlertOverlay() {
 
   // WebSocket connection
   useEffect(() => {
-    if (!streamKey) return;
+    if (!viewKey) return;
     let ws: WebSocket;
     let closed = false;
+    let streamId = '';
 
-    function connect() {
+    async function connect() {
       if (closed) return;
+      if (!streamId) {
+        try {
+          const r = await fetch(`/api/embed/${encodeURIComponent(viewKey!)}/info`);
+          if (!r.ok) throw new Error('not found');
+          streamId = (await r.json()).streamId;
+        } catch { if (!closed) setTimeout(connect, 5000); return; }
+        if (closed) return;
+      }
       ws = new WebSocket(WS_URL);
       ws.onopen = () => {
         // Subscribe as a viewer so we receive alert broadcasts
-        ws.send(JSON.stringify({ type: 'subscribe', streamId: streamKey, role: 'guest' }));
+        ws.send(JSON.stringify({ type: 'subscribe', streamId, role: 'guest' }));
       };
       ws.onmessage = (e) => {
         try {
@@ -146,7 +155,7 @@ export default function AlertOverlay() {
 
     connect();
     return () => { closed = true; ws?.close(); };
-  }, [streamKey]);
+  }, [viewKey]);
 
   return (
     // Transparent background — OBS Browser Source shows the page over the stream

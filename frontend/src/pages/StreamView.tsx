@@ -11,6 +11,8 @@ import { useAuth } from '@/utils/auth';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import { Stream, StreamStats } from '@/types';
 import TipJar from '@/components/TipJar';
+import DirectPayPanel from '@/components/DirectPayPanel';
+import ShareSheet from '@/components/ShareSheet';
 import ChatPanel from '@/components/ChatPanel';
 import ParticipantTile, { PanelSlot } from '@/components/ParticipantTile';
 
@@ -393,6 +395,7 @@ export default function StreamView() {
                   <DollarSign className="w-4 h-4 text-gold" /> TIP JAR
                 </h3>
                 <TipJar roomId={id || ''} recipientId={stream.userId} recipientName={stream.title} />
+                <div className="mt-3"><DirectPayPanel username={stream.user?.username} /></div>
                 {isTipping && !paywallUnlocked && (
                   <button onClick={unlockPaywall} className="btn-gold w-full mt-3 text-sm">
                     I tipped — unlock stream

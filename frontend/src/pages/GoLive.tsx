@@ -29,6 +29,7 @@ import { useGuestRecorder } from '@/hooks/useGuestRecorder';
 import UnifiedChatPanel from '@/components/UnifiedChatPanel';
 import { useAudioPro } from '@/hooks/useAudioPro';
 import AudioProPanel from '@/components/AudioProPanel';
+import ShareSheet from '@/components/ShareSheet';
 
 // ── Constants ─────────────────────────────────────────────────
 const PLATFORMS = [
@@ -99,6 +100,7 @@ export default function GoLive() {
   const [quality,  setQuality]  = useState<'1080p' | '720p' | '480p'>('1080p');
   const [showSettings, setShowSettings] = useState(false);
   const [streamKey, setStreamKey] = useState('');
+  const [viewKey, setViewKey] = useState('');
   const [whepUrl,   setWhepUrl]   = useState('');
   const [keyLoading, setKeyLoading] = useState(true);
   const [showKey,  setShowKey]  = useState(false);
@@ -120,6 +122,8 @@ export default function GoLive() {
   const [ytPlayStates, setYtPlayStates] = useState<Record<string, boolean>>({});
   const [addContentTab, setAddContentTab] = useState<'guest' | 'watchparty'>('guest');
   const [ytInput, setYtInput] = useState('');
+  const [expandedSlotId, setExpandedSlotId] = useState<string | null>(null);
+  const [audioOnly, setAudioOnly] = useState(false);
 
   const RTMP_URL = 'rtmp://live.seewhy.live/stream';
 
@@ -185,6 +189,7 @@ export default function GoLive() {
     try {
       const res = await api.get('/streams/my-key');
       setStreamKey(res.data.streamKey || '');
+      setViewKey(res.data.viewKey || '');
       setWhepUrl(res.data.whepUrl || '');
     } catch {
       setStreamKey('');
@@ -225,6 +230,12 @@ export default function GoLive() {
 
   // ── Media controls ───────────────────────────────────────────
   const toggleMic = () => { stream?.getAudioTracks().forEach((t) => { t.enabled = isMuted; }); setIsMuted(!isMuted); };
+  const toggleAudioOnly = () => {
+    const next = !audioOnly;
+    setAudioOnly(next);
+    stream?.getVideoTracks().forEach((t) => { t.enabled = !next; });
+    setIsCamOff(next);
+  };
   const toggleCam = () => { stream?.getVideoTracks().forEach((t) => { t.enabled = isCamOff; }); setIsCamOff(!isCamOff); };
 
   const toggleScreen = async () => {
@@ -262,6 +273,8 @@ export default function GoLive() {
       const sid = res.data.stream?.id;
       if (sid) {
         setCurrentStreamId(sid);
+        if (res.data.stream.streamKey) setStreamKey(res.data.stream.streamKey);
+        if (res.data.stream.viewKey) setViewKey(res.data.stream.viewKey);
         await api.post(`/streams/${sid}/start`);
         setupVdoRoom(sid);
       }
@@ -487,23 +500,44 @@ export default function GoLive() {
                 </span>
                 <span className="badge badge-gold text-[10px] px-1.5">{activePanelCount}/20</span>
               </div>
-              <button
-                onClick={() => setInviteTarget('auto')}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono transition"
-                style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.10)', color: 'rgba(255,255,255,0.60)' }}
-              >
-                <UserPlus className="w-3.5 h-3.5" /> Invite Guest
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={toggleAudioOnly}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono transition"
+                  style={audioOnly
+                    ? { background: 'rgba(201,175,55,0.15)', border: '1px solid rgba(201,175,55,0.3)', color: '#C9AF37' }
+                    : { background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.10)', color: 'rgba(255,255,255,0.60)' }}
+                  title="Audio-only room: turns your camera off"
+                >
+                  <Mic className="w-3.5 h-3.5" /> {audioOnly ? 'Audio Room' : 'Audio Only'}
+                </button>
+                {viewKey && (
+                  <ShareSheet url={`${window.location.origin}/embed/${viewKey}`} title={title || 'Live on SeeWhy'} label="Share Live" />
+                )}
+                <button
+                  onClick={() => setInviteTarget('auto')}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono transition"
+                  style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.10)', color: 'rgba(255,255,255,0.60)' }}
+                >
+                  <UserPlus className="w-3.5 h-3.5" /> Invite Guest
+                </button>
+              </div>
             </div>
 
             {/* Grid — 5 cols */}
             <div className="flex-1 overflow-auto">
               <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}>
                 {panelSlots.map((slot) => (
-                  <ParticipantTile
+                  <div
                     key={slot.id}
+                    style={slot.id === expandedSlotId ? { gridColumn: '1 / -1', gridRow: 'span 1', maxWidth: 760, width: '100%', margin: '0 auto' } : undefined}
+                  >
+                  <ParticipantTile
                     slot={slot}
                     isCurrentUserHost
+                    isExpanded={slot.id === expandedSlotId}
+                    audioOnly={audioOnly}
+                    onExpand={(id) => setExpandedSlotId((cur) => (cur === id ? null : id))}
                     isYtPlaying={ytPlayStates[slot.id] ?? false}
                     onAddContent={handlePanelAddContent}
                     onMute={handlePanelMute}
@@ -512,6 +546,7 @@ export default function GoLive() {
                     onClear={handlePanelClear}
                     onYtTogglePlay={() => handleYtTogglePlay(slot.id)}
                   />
+                  </div>
                 ))}
               </div>
             </div>
@@ -923,15 +958,15 @@ export default function GoLive() {
                     <p className="text-[11px] font-mono text-white/20 mt-1.5">Safe to share with viewers. No key exposed.</p>
                   </div>
                 )}
-                {streamKey && (
+                {viewKey && (
                   <div>
                     <p className="text-xs font-mono text-white/40 mb-1.5">Embed URL <span className="text-white/20">(copy into any website as an iframe src)</span></p>
                     <div className="flex gap-2">
                       <code className="flex-1 text-sm bg-obsidian-100 border border-white/8 px-3 py-2 rounded-xl text-white/50 font-mono truncate">
-                        {`${window.location.origin}/embed/${streamKey}`}
+                        {`${window.location.origin}/embed/${viewKey}`}
                       </code>
                       <button
-                        onClick={() => copyLink(`${window.location.origin}/embed/${streamKey}`)}
+                        onClick={() => copyLink(`${window.location.origin}/embed/${viewKey}`)}
                         className="btn-ghost p-2.5"
                       >
                         <Copy className="w-4 h-4" />
@@ -939,15 +974,15 @@ export default function GoLive() {
                     </div>
                   </div>
                 )}
-                {streamKey && (
+                {viewKey && (
                   <div>
                     <p className="text-xs font-mono text-white/40 mb-1.5">Alert Overlay URL <span className="text-white/20">(OBS Browser Source → transparent background)</span></p>
                     <div className="flex gap-2">
                       <code className="flex-1 text-sm bg-obsidian-100 border border-white/8 px-3 py-2 rounded-xl text-gold/50 font-mono truncate">
-                        {`${window.location.origin}/alerts/${streamKey}`}
+                        {`${window.location.origin}/alerts/${viewKey}`}
                       </code>
                       <button
-                        onClick={() => copyLink(`${window.location.origin}/alerts/${streamKey}`)}
+                        onClick={() => copyLink(`${window.location.origin}/alerts/${viewKey}`)}
                         className="btn-ghost p-2.5"
                       >
                         <Copy className="w-4 h-4" />
@@ -961,6 +996,15 @@ export default function GoLive() {
 
             {/* Stream Destinations */}
             <DestinationsManager />
+
+            {/* Audio-only room */}
+            <label className="card flex items-center justify-between cursor-pointer">
+              <div>
+                <p className="font-mono text-sm text-white/70">Audio-only room</p>
+                <p className="text-xs font-mono text-white/30">Start with your camera off — podcast or Spaces-style</p>
+              </div>
+              <input type="checkbox" checked={audioOnly} onChange={toggleAudioOnly} className="w-4 h-4 accent-yellow-500" />
+            </label>
 
             {/* Audio Pro */}
             <AudioProPanel settings={audioSettings} onChange={updateAudio} />

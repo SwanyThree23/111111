@@ -99,19 +99,21 @@ router.get('/my-key', authenticateToken, async (req: AuthRequest, res: Response)
     const stream = await prisma.stream.findFirst({
       where: { userId: req.user!.id },
       orderBy: { createdAt: 'desc' },
-      select: { streamKey: true },
+      select: { streamKey: true, viewKey: true },
     });
 
     if (!stream) {
       // No stream yet — generate a placeholder key so OBS can be configured
       const placeholderKey = 'sk_' + req.user!.id.slice(-8) + '_' + Math.random().toString(36).slice(2, 10).toUpperCase();
-      res.json({ streamKey: placeholderKey, whepUrl: `https://live.seewhy.live/whep/${placeholderKey}` });
+      res.json({ streamKey: placeholderKey, viewKey: '', whepUrl: '' });
       return;
     }
 
+    // streamKey is the secret publish credential; only viewKey is safe to put in shared URLs
     res.json({
       streamKey: stream.streamKey,
-      whepUrl: `https://live.seewhy.live/whep/${stream.streamKey}`,
+      viewKey: stream.viewKey,
+      whepUrl: `https://live.seewhy.live/whep/${stream.viewKey}`,
     });
   } catch (err) {
     logger.error('Get stream key error:', err);

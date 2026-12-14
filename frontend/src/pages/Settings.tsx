@@ -3,6 +3,7 @@ import {
   Key, RefreshCw, User, ExternalLink, Bell, Shield,
   Copy, Eye, EyeOff, Settings as SettingsIcon, DollarSign,
 } from 'lucide-react';
+import PaymentHandlesForm from '@/components/PaymentHandlesForm';
 import api from '@/utils/api';
 import { useAuth } from '@/utils/auth';
 import toast from 'react-hot-toast';
@@ -357,6 +358,8 @@ export default function Settings() {
               </button>
             )}
           </div>
+
+          <PaymentHandlesForm />
 
           {/* Payout history */}
           <div className="card">

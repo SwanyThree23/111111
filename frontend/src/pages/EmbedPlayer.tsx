@@ -18,7 +18,7 @@ interface EmbedData {
 //   { type: 'seewhy:unmute' }
 
 export default function EmbedPlayer() {
-  const { streamKey } = useParams<{ streamKey: string }>();
+  const { viewKey } = useParams<{ viewKey: string }>();
   const videoRef  = useRef<HTMLVideoElement>(null);
   const pcRef     = useRef<RTCPeerConnection | null>(null);
   const [data, setData]       = useState<EmbedData | null>(null);
@@ -29,8 +29,8 @@ export default function EmbedPlayer() {
 
   // Fetch stream info
   useEffect(() => {
-    if (!streamKey) return;
-    fetch(`/api/embed/${streamKey}`)
+    if (!viewKey) return;
+    fetch(`/api/embed/${encodeURIComponent(viewKey)}`)
       .then(r => r.json())
       .then((d: EmbedData & { error?: string }) => {
         if (d.error) { setError(d.error); setLoading(false); return; }
@@ -38,7 +38,7 @@ export default function EmbedPlayer() {
         setLoading(false);
       })
       .catch(() => { setError('Failed to load stream'); setLoading(false); });
-  }, [streamKey]);
+  }, [viewKey]);
 
   // WHEP WebRTC connection
   async function connectWhep(whepUrl: string) {

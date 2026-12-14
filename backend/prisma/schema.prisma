@@ -75,6 +75,11 @@ model User {
   bio             String?
   role            String         @default("user")
   stripeAccountId String?
+  paypalHandle    String?
+  cashappHandle   String?
+  venmoHandle     String?
+  zelleContact    String?
+  chimeHandle     String?
   isPublic        Boolean        @default(true)
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
@@ -122,6 +127,7 @@ model Stream {
   title                String
   description          String?
   streamKey            String        @unique
+  viewKey              String        @unique @default(cuid())
   destinations         Json          @default("[]")
   status               StreamStatus  @default(IDLE)
   isLive               Boolean       @default(false)

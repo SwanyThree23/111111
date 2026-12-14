@@ -3,8 +3,8 @@
  *   POST /api/whip/:streamKey   → OBS / browser publishes into SeeWhy
  *
  * WHEP  — WebRTC-HTTP Egress Protocol     (RFC draft)
- *   POST /api/whep/:streamKey   → viewer subscribes to watch
- *   GET  /api/whep/:streamKey   → returns stream metadata + WHEP URL
+ *   POST /api/whep/:viewKey     → viewer subscribes to watch
+ *   GET  /api/whep/:viewKey     → returns stream metadata + WHEP URL
  *
  * We front-end these on top of LiveKit:
  *   • WHIP: validate key → generate LiveKit publisher token → redirect to LiveKit WHIP endpoint
@@ -85,15 +85,15 @@ router.post('/:streamKey', async (req: Request, res: Response): Promise<void> =>
 });
 
 // ── WHEP watch ────────────────────────────────────────────────────────────────
-// GET /api/whep/:streamKey — metadata + URLs for viewers
-// POST /api/whep/:streamKey — pure WHEP: accept SDP offer, return 201 + SDP answer Location
+// GET /api/whep/:viewKey — metadata + URLs for viewers (public viewKey, never the publish key)
+// POST /api/whep/:viewKey — pure WHEP: accept SDP offer, return 201 + SDP answer Location
 
 // ── Namespace under /whep ─────────────────────────────────────────────────────
 const whepRouter = Router();
 
-whepRouter.get('/:streamKey', async (req: Request, res: Response): Promise<void> => {
+whepRouter.get('/:viewKey', async (req: Request, res: Response): Promise<void> => {
   const stream = await prisma.stream.findFirst({
-    where: { streamKey: req.params.streamKey },
+    where: { viewKey: req.params.viewKey },
     select: { id: true, title: true, isLive: true, status: true, isPublic: true,
               user: { select: { username: true, avatar: true } } },
   });
@@ -114,9 +114,9 @@ whepRouter.get('/:streamKey', async (req: Request, res: Response): Promise<void>
   });
 });
 
-whepRouter.post('/:streamKey', async (req: Request, res: Response): Promise<void> => {
+whepRouter.post('/:viewKey', async (req: Request, res: Response): Promise<void> => {
   const stream = await prisma.stream.findFirst({
-    where: { streamKey: req.params.streamKey, isPublic: true },
+    where: { viewKey: req.params.viewKey, isPublic: true },
     select: { id: true, userId: true, isLive: true },
   });
 
