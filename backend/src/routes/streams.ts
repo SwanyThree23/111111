@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../server';
 import { authenticateToken, optionalAuth, AuthRequest } from '../middleware/auth';
 import { streamManager } from '../services/stream-manager';
+import { startYouTubeChat, stopYouTubeChat } from '../services/chat-poller';
 import { logger } from '../config/logger';
 
 const router = Router();
@@ -92,6 +93,34 @@ router.delete('/api-keys/:keyId', authenticateToken, async (req: AuthRequest, re
   }
 });
 
+// GET /api/streams/my-key  — returns the authenticated user's most recent stream key + WHEP URL
+router.get('/my-key', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const stream = await prisma.stream.findFirst({
+      where: { userId: req.user!.id },
+      orderBy: { createdAt: 'desc' },
+      select: { streamKey: true, viewKey: true },
+    });
+
+    if (!stream) {
+      // No stream yet — generate a placeholder key so OBS can be configured
+      const placeholderKey = 'sk_' + req.user!.id.slice(-8) + '_' + Math.random().toString(36).slice(2, 10).toUpperCase();
+      res.json({ streamKey: placeholderKey, viewKey: '', whepUrl: '' });
+      return;
+    }
+
+    // streamKey is the secret publish credential; only viewKey is safe to put in shared URLs
+    res.json({
+      streamKey: stream.streamKey,
+      viewKey: stream.viewKey,
+      whepUrl: `https://live.seewhy.live/whep/${stream.viewKey}`,
+    });
+  } catch (err) {
+    logger.error('Get stream key error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 // GET /api/streams/:id  — owners always see it; non-owners see public streams only
 router.get('/:id', optionalAuth, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -141,8 +170,21 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Pro
       category:             z.string().optional(),
       paywallEnabled:       z.boolean().optional(),
       paywallPreviewSeconds: z.number().int().min(0).optional(),
+      workspaceSlug:        z.string().optional(),
     });
     const body = schema.parse(req.body);
+
+    // Resolve workspaceId from slug (verify membership)
+    let workspaceId: string | undefined;
+    if (body.workspaceSlug) {
+      const ws = await prisma.workspace.findUnique({ where: { slug: body.workspaceSlug } });
+      if (ws) {
+        const member = await prisma.workspaceMember.findFirst({
+          where: { workspaceId: ws.id, userId: req.user!.id },
+        });
+        if (member) workspaceId = ws.id;
+      }
+    }
 
     const streamKey = crypto.randomBytes(16).toString('hex');
     const stream = await prisma.stream.create({
@@ -157,6 +199,7 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Pro
         category:              body.category,
         paywallEnabled:        body.paywallEnabled ?? false,
         paywallPreviewSeconds: body.paywallPreviewSeconds ?? 300,
+        ...(workspaceId && { workspaceId }),
       },
     });
     res.status(201).json({ stream });
@@ -236,6 +279,10 @@ router.post('/:id/start', authenticateToken, async (req: AuthRequest, res: Respo
     if (!stream) { res.status(404).json({ error: 'Stream not found' }); return; }
 
     await streamManager.startStream(req.params.id);
+    // Start YouTube Live Chat polling if the host has configured a channel
+    if (stream.youtubeHandle) {
+      startYouTubeChat(req.params.id, stream.youtubeHandle).catch(() => {});
+    }
     res.json({ message: 'Stream started' });
   } catch (err: any) {
     logger.error('Start stream error:', err);
@@ -252,6 +299,7 @@ router.post('/:id/stop', authenticateToken, async (req: AuthRequest, res: Respon
     if (!stream) { res.status(404).json({ error: 'Stream not found' }); return; }
 
     await streamManager.stopStream(req.params.id);
+    stopYouTubeChat(req.params.id);
     res.json({ message: 'Stream stopped' });
   } catch (err: any) {
     logger.error('Stop stream error:', err);

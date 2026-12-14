@@ -1,17 +1,35 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Mic, MicOff, Video, VideoOff, MonitorUp, Settings2,
   Play, Square, Radio, Camera, AlertCircle, CheckCircle,
   Loader, Copy, Eye, EyeOff, Lock, Unlock, Globe,
   Users, Activity, Zap, Clock, Tv2, Link2, UserPlus,
-  LayoutGrid, Pin, X, Crown,
+  LayoutGrid, Pin, X, Crown, Youtube,
 } from 'lucide-react';
+
+function parseYouTubeId(url: string): string | null {
+  // Handle plain video IDs (11 chars), full URLs, and short youtu.be links
+  const plain = /^[a-zA-Z0-9_-]{11}$/.exec(url.trim());
+  if (plain) return plain[0];
+  const match = /(?:v=|youtu\.be\/|embed\/)([a-zA-Z0-9_-]{11})/.exec(url);
+  return match ? match[1] : null;
+}
 import api from '@/utils/api';
 import { useAuth } from '@/utils/auth';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import toast from 'react-hot-toast';
 import ParticipantTile, { PanelSlot } from '@/components/ParticipantTile';
+import StageQueue from '@/components/StageQueue';
+import HostControlsPanel from '@/components/HostControlsPanel';
+import BackstageRoom, { BackstageSessionItem } from '@/components/BackstageRoom';
+import DestinationsManager from '@/components/DestinationsManager';
+import RecordingsPanel from '@/components/RecordingsPanel';
+import { useGuestRecorder } from '@/hooks/useGuestRecorder';
+import UnifiedChatPanel from '@/components/UnifiedChatPanel';
+import { useAudioPro } from '@/hooks/useAudioPro';
+import AudioProPanel from '@/components/AudioProPanel';
+import ShareSheet from '@/components/ShareSheet';
 
 // ── Constants ─────────────────────────────────────────────────
 const PLATFORMS = [
@@ -49,7 +67,18 @@ function fmtDuration(s: number): string {
 // ── Component ──────────────────────────────────────────────────
 export default function GoLive() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
+
+  // Detect which workspace launched this GoLive (via ?workspace=slug or referrer path)
+  const workspaceSlug = (() => {
+    const params = new URLSearchParams(location.search);
+    const qs = params.get('workspace');
+    if (qs) return qs;
+    const ref = document.referrer || '';
+    const m = ref.match(/\/dashboard\/([^/]+)/);
+    return m ? m[1] : null;
+  })();
   const videoRef = useRef<HTMLVideoElement>(null);
 
   // ── Media state ──────────────────────────────────────────────
@@ -71,6 +100,9 @@ export default function GoLive() {
   const [quality,  setQuality]  = useState<'1080p' | '720p' | '480p'>('1080p');
   const [showSettings, setShowSettings] = useState(false);
   const [streamKey, setStreamKey] = useState('');
+  const [viewKey, setViewKey] = useState('');
+  const [whepUrl,   setWhepUrl]   = useState('');
+  const [keyLoading, setKeyLoading] = useState(true);
   const [showKey,  setShowKey]  = useState(false);
 
   // ── Live broadcast state ─────────────────────────────────────
@@ -84,11 +116,26 @@ export default function GoLive() {
   const [duration, setDuration] = useState(0);
   const [liveStats, setLiveStats] = useState({ viewers: 0, bitrate: 0, fps: 30 });
   const durationRef = useRef<ReturnType<typeof setInterval>>();
+  const [sidebarTab, setSidebarTab] = useState<'chat' | 'queue' | 'backstage' | 'controls' | 'recordings'>('chat');
+
+  // ── Watch Party YouTube slot state ───────────────────────────
+  const [ytPlayStates, setYtPlayStates] = useState<Record<string, boolean>>({});
+  const [addContentTab, setAddContentTab] = useState<'guest' | 'watchparty'>('guest');
+  const [ytInput, setYtInput] = useState('');
+  const [expandedSlotId, setExpandedSlotId] = useState<string | null>(null);
+  const [audioOnly, setAudioOnly] = useState(false);
 
   const RTMP_URL = 'rtmp://live.seewhy.live/stream';
 
+  // ── Per-guest recorder ────────────────────────────────────────
+  const { startRecording, stopRecording, stopAll: stopAllRecordings, recordingIds } = useGuestRecorder(currentStreamId || '');
+
+  // ── Audio Pro ─────────────────────────────────────────────────
+  const { settings: audioSettings, update: updateAudio, audioConstraints } = useAudioPro();
+
   // ── WebSocket for live metrics ───────────────────────────────
-  const { isConnected } = useWebSocket(currentStreamId || undefined, {
+  const { isConnected, isReconnecting, sendMessage: wsSend, lastMessage: wsLastMsg } = useWebSocket(currentStreamId || undefined, {
+    role: 'host',
     onMessage: (msg) => {
       if (msg.type === 'metrics' && msg.streamId === currentStreamId) {
         setLiveStats({
@@ -96,6 +143,21 @@ export default function GoLive() {
           bitrate: msg.data?.bitrate ?? 0,
           fps:     msg.data?.fps ?? 30,
         });
+      }
+      // Switch to queue tab when a new stage request arrives
+      if (msg.type === 'stage_request_new') setSidebarTab('queue');
+      // Switch to backstage tab when a guest joins backstage
+      if (msg.type === 'backstage_guest_joined') setSidebarTab('backstage');
+      // Watch Party sync from server (echoed back to host + pushed to guests)
+      if (msg.type === 'watch_sync') {
+        setYtPlayStates((prev) => ({ ...prev, [msg.slotId]: msg.isPlaying }));
+        if (msg.videoId) {
+          setPanelSlots((p) => p.map((s) =>
+            s.id === msg.slotId
+              ? { ...s, type: 'youtube' as const, videoId: msg.videoId, label: 'Watch Party' }
+              : s
+          ));
+        }
       }
     },
   });
@@ -123,18 +185,23 @@ export default function GoLive() {
   }, [isLive]);
 
   const fetchStreamKey = async () => {
+    setKeyLoading(true);
     try {
       const res = await api.get('/streams/my-key');
       setStreamKey(res.data.streamKey || '');
+      setViewKey(res.data.viewKey || '');
+      setWhepUrl(res.data.whepUrl || '');
     } catch {
-      setStreamKey('sk_' + Math.random().toString(36).slice(2, 18).toUpperCase());
+      setStreamKey('');
+    } finally {
+      setKeyLoading(false);
     }
   };
 
   const requestPerms = async () => {
     setMicPerm('requesting'); setCamPerm('requesting');
     try {
-      const ms = await navigator.mediaDevices.getUserMedia({ video: { width: 1920, height: 1080 }, audio: true });
+      const ms = await navigator.mediaDevices.getUserMedia({ video: { width: 1920, height: 1080 }, audio: audioConstraints() });
       setStream(ms);
       setMicPerm('granted'); setCamPerm('granted');
       if (videoRef.current) videoRef.current.srcObject = ms;
@@ -163,6 +230,12 @@ export default function GoLive() {
 
   // ── Media controls ───────────────────────────────────────────
   const toggleMic = () => { stream?.getAudioTracks().forEach((t) => { t.enabled = isMuted; }); setIsMuted(!isMuted); };
+  const toggleAudioOnly = () => {
+    const next = !audioOnly;
+    setAudioOnly(next);
+    stream?.getVideoTracks().forEach((t) => { t.enabled = !next; });
+    setIsCamOff(next);
+  };
   const toggleCam = () => { stream?.getVideoTracks().forEach((t) => { t.enabled = isCamOff; }); setIsCamOff(!isCamOff); };
 
   const toggleScreen = async () => {
@@ -195,10 +268,13 @@ export default function GoLive() {
         isPublic,
         category: category || undefined,
         tags: tags.split(',').map((t) => t.trim()).filter(Boolean),
+        ...(workspaceSlug && { workspaceSlug }),
       });
       const sid = res.data.stream?.id;
       if (sid) {
         setCurrentStreamId(sid);
+        if (res.data.stream.streamKey) setStreamKey(res.data.stream.streamKey);
+        if (res.data.stream.viewKey) setViewKey(res.data.stream.viewKey);
         await api.post(`/streams/${sid}/start`);
         setupVdoRoom(sid);
       }
@@ -238,6 +314,47 @@ export default function GoLive() {
   const handlePanelKick  = (slotId: string) => setPanelSlots((p) => p.map((s) => s.id === slotId ? { id: s.id, type: 'empty' } : s));
   const handlePanelClear = (slotId: string) => setPanelSlots((p) => p.map((s) => s.id === slotId ? { id: s.id, type: 'empty' } : s));
 
+  // ── Watch Party handlers ─────────────────────────────────────
+  const handleYtTogglePlay = (slotId: string) => {
+    const next = !ytPlayStates[slotId];
+    setYtPlayStates((prev) => ({ ...prev, [slotId]: next }));
+    if (currentStreamId) {
+      wsSend({ type: 'watch_sync', streamId: currentStreamId, slotId, isPlaying: next });
+    }
+  };
+
+  const handleLoadWatchParty = (slotId: string) => {
+    const videoId = parseYouTubeId(ytInput);
+    if (!videoId) { toast.error('Invalid YouTube URL or video ID'); return; }
+    setPanelSlots((p) => p.map((s) =>
+      s.id === slotId ? { ...s, type: 'youtube' as const, videoId, label: 'Watch Party' } : s
+    ));
+    setYtPlayStates((prev) => ({ ...prev, [slotId]: false }));
+    if (currentStreamId) {
+      wsSend({ type: 'watch_sync', streamId: currentStreamId, slotId, videoId, isPlaying: false });
+    }
+    setYtInput('');
+    setInviteTarget(null);
+    toast.success('Watch Party loaded!');
+  };
+
+  // ── Stage queue handlers ─────────────────────────────────────
+  const availableSlots = panelSlots.filter((s) => s.type === 'empty').map((s) => s.id);
+
+  const handleStageApprove = (requestId: string, slotId: string) => {
+    // Fill the panel slot with a "stage" guest placeholder
+    setPanelSlots((p) => p.map((s) =>
+      s.id === slotId ? { id: slotId, type: 'camera', label: 'Guest', participantId: requestId } : s
+    ));
+  };
+
+  const handleStageKick = (requestId: string) => {
+    // Clear any slot occupied by this guest
+    setPanelSlots((p) => p.map((s) =>
+      s.participantId === requestId ? { id: s.id, type: 'empty' } : s
+    ));
+  };
+
   const copyLink = (url: string) => { navigator.clipboard.writeText(url); toast.success('Copied!'); };
 
   const activePanelCount = panelSlots.filter((s) => s.type !== 'empty').length;
@@ -248,6 +365,14 @@ export default function GoLive() {
   if (isLive) {
     return (
       <div className="h-screen flex flex-col text-white overflow-hidden" style={{ background: '#07070D' }}>
+
+        {/* ── RECONNECT BANNER ──────────────────────────────── */}
+        {isReconnecting && (
+          <div className="bg-amber-900/80 border-b border-amber-700/40 px-4 py-1.5 flex items-center gap-2 text-amber-300 text-xs font-mono flex-shrink-0">
+            <div className="w-3 h-3 border border-amber-400/60 border-t-amber-300 rounded-full animate-spin flex-shrink-0" />
+            Reconnecting to server…
+          </div>
+        )}
 
         {/* ── TOP STATS BAR ─────────────────────────────────── */}
         <div className="flex items-center gap-3 px-4 h-12 flex-shrink-0 overflow-x-auto"
@@ -375,120 +500,203 @@ export default function GoLive() {
                 </span>
                 <span className="badge badge-gold text-[10px] px-1.5">{activePanelCount}/20</span>
               </div>
-              <button
-                onClick={() => setInviteTarget('auto')}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono transition"
-                style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.10)', color: 'rgba(255,255,255,0.60)' }}
-              >
-                <UserPlus className="w-3.5 h-3.5" /> Invite Guest
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={toggleAudioOnly}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono transition"
+                  style={audioOnly
+                    ? { background: 'rgba(201,175,55,0.15)', border: '1px solid rgba(201,175,55,0.3)', color: '#C9AF37' }
+                    : { background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.10)', color: 'rgba(255,255,255,0.60)' }}
+                  title="Audio-only room: turns your camera off"
+                >
+                  <Mic className="w-3.5 h-3.5" /> {audioOnly ? 'Audio Room' : 'Audio Only'}
+                </button>
+                {viewKey && (
+                  <ShareSheet url={`${window.location.origin}/embed/${viewKey}`} title={title || 'Live on SeeWhy'} label="Share Live" />
+                )}
+                <button
+                  onClick={() => setInviteTarget('auto')}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono transition"
+                  style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.10)', color: 'rgba(255,255,255,0.60)' }}
+                >
+                  <UserPlus className="w-3.5 h-3.5" /> Invite Guest
+                </button>
+              </div>
             </div>
 
             {/* Grid — 5 cols */}
             <div className="flex-1 overflow-auto">
               <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}>
                 {panelSlots.map((slot) => (
-                  <ParticipantTile
+                  <div
                     key={slot.id}
+                    style={slot.id === expandedSlotId ? { gridColumn: '1 / -1', gridRow: 'span 1', maxWidth: 760, width: '100%', margin: '0 auto' } : undefined}
+                  >
+                  <ParticipantTile
                     slot={slot}
                     isCurrentUserHost
-                    isYtPlaying={false}
+                    isExpanded={slot.id === expandedSlotId}
+                    audioOnly={audioOnly}
+                    onExpand={(id) => setExpandedSlotId((cur) => (cur === id ? null : id))}
+                    isYtPlaying={ytPlayStates[slot.id] ?? false}
                     onAddContent={handlePanelAddContent}
                     onMute={handlePanelMute}
                     onKick={handlePanelKick}
                     onPin={handlePanelPin}
                     onClear={handlePanelClear}
+                    onYtTogglePlay={() => handleYtTogglePlay(slot.id)}
                   />
+                  </div>
                 ))}
               </div>
             </div>
           </div>
 
-          {/* Right: quick actions */}
-          <div className="w-44 xl:w-52 flex-shrink-0 flex flex-col gap-2">
-            {/* Stream info */}
-            <div className="rounded-xl px-3 py-3"
+          {/* Right: tabbed sidebar — Queue / Backstage / Controls */}
+          <div className="w-56 xl:w-64 flex-shrink-0 flex flex-col gap-2 overflow-hidden">
+
+            {/* Stream info strip */}
+            <div className="rounded-xl px-3 py-2.5 flex-shrink-0"
                  style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
-              <p className="text-[9px] font-mono text-white/25 uppercase tracking-widest mb-1.5">NOW STREAMING</p>
-              <p className="text-sm font-semibold text-white leading-tight line-clamp-2">{title}</p>
-              <div className="flex flex-wrap gap-1 mt-2">
-                {platforms.map((p) => (
-                  <span key={p} className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/8 text-white/50 uppercase">
-                    {p === 'twitter' ? 'X' : p.slice(0,3)}
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-white leading-tight line-clamp-1 flex-1">{title || 'Untitled'}</p>
+                <div className="flex gap-1 flex-shrink-0">
+                  {platforms.slice(0, 3).map((p) => (
+                    <span key={p} className="text-[9px] font-mono px-1 py-0.5 rounded bg-white/8 text-white/50 uppercase">
+                      {p === 'twitter' ? 'X' : p.slice(0,2)}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center gap-3 mt-1.5">
+                {[
+                  { label: 'VIEWERS', value: liveStats.viewers },
+                  { label: 'SLOTS',   value: `${activePanelCount}/20` },
+                  { label: isConnected ? '● NET' : '○ NET', value: '', ok: isConnected },
+                ].map(({ label, value, ok }) => (
+                  <span key={label} className={`text-[9px] font-mono ${ok === false ? 'text-red-400' : ok === true ? 'text-green-400' : 'text-white/30'}`}>
+                    {value ? `${label} ${value}` : label}
                   </span>
                 ))}
               </div>
             </div>
 
-            {/* Quick actions */}
-            <div className="rounded-xl overflow-hidden" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
-              <p className="text-[9px] font-mono text-white/25 uppercase tracking-widest px-3 pt-2.5 pb-1">QUICK ACTIONS</p>
-
+            {/* Quick actions row */}
+            <div className="flex gap-1.5 flex-shrink-0">
               <button
                 onClick={() => navigate(`/watch-party/live-${currentStreamId}`)}
-                className="w-full flex items-center gap-2 px-3 py-2.5 text-xs font-mono text-white/60 hover:text-white hover:bg-white/6 transition border-t border-white/5"
+                className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-xl text-[10px] font-mono text-white/50 hover:text-white bg-white/4 border border-white/8 hover:bg-white/8 transition"
               >
-                <Tv2 className="w-3.5 h-3.5 text-gold" />
-                Start Watch Party
+                <Tv2 className="w-3 h-3 text-gold" /> Watch
               </button>
-
               <button
                 onClick={() => setInviteTarget('auto')}
-                className="w-full flex items-center gap-2 px-3 py-2.5 text-xs font-mono text-white/60 hover:text-white hover:bg-white/6 transition border-t border-white/5"
+                className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-xl text-[10px] font-mono text-white/50 hover:text-white bg-white/4 border border-white/8 hover:bg-white/8 transition"
               >
-                <UserPlus className="w-3.5 h-3.5 text-burgundy-light" />
-                Invite Guest
+                <UserPlus className="w-3 h-3 text-burgundy-light" /> Invite
               </button>
-
               <button
-                onClick={() => { navigator.clipboard.writeText(window.location.origin + `/streams/${currentStreamId}`); toast.success('Stream link copied!'); }}
-                className="w-full flex items-center gap-2 px-3 py-2.5 text-xs font-mono text-white/60 hover:text-white hover:bg-white/6 transition border-t border-white/5"
+                onClick={() => { navigator.clipboard.writeText(window.location.origin + `/streams/${currentStreamId}`); toast.success('Copied!'); }}
+                className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-xl text-[10px] font-mono text-white/50 hover:text-white bg-white/4 border border-white/8 hover:bg-white/8 transition"
               >
-                <Link2 className="w-3.5 h-3.5" />
-                Share Stream
+                <Link2 className="w-3 h-3" /> Share
               </button>
             </div>
 
-            {/* Panel status */}
-            <div className="rounded-xl px-3 py-2.5"
+            {/* Tab selector */}
+            <div className="flex rounded-xl overflow-hidden flex-shrink-0"
                  style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
-              <p className="text-[9px] font-mono text-white/25 uppercase tracking-widest mb-2">PANEL STATUS</p>
-              <div className="space-y-1.5">
-                {[
-                  { label: 'Total Slots', value: '20' },
-                  { label: 'Active',      value: String(activePanelCount) },
-                  { label: 'Available',   value: String(20 - activePanelCount) },
-                ].map(({ label, value }) => (
-                  <div key={label} className="flex justify-between">
-                    <span className="text-[10px] font-mono text-white/30">{label}</span>
-                    <span className="text-[10px] font-mono text-white/60">{value}</span>
-                  </div>
-                ))}
-              </div>
+              {([
+                { id: 'chat'       as const, label: 'Chat'      },
+                { id: 'queue'      as const, label: 'Queue'    },
+                { id: 'backstage'  as const, label: 'Backstage'},
+                { id: 'controls'   as const, label: 'Controls' },
+                { id: 'recordings' as const, label: 'Recs'     },
+              ] as const).map(({ id, label }) => (
+                <button
+                  key={id}
+                  onClick={() => setSidebarTab(id)}
+                  className={`flex-1 py-1.5 text-[10px] font-mono transition ${
+                    sidebarTab === id
+                      ? 'bg-burgundy/40 text-white border-b border-burgundy-light/40'
+                      : 'text-white/30 hover:text-white/60'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
 
-            {/* Health indicators */}
-            <div className="rounded-xl px-3 py-2.5"
-                 style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
-              <p className="text-[9px] font-mono text-white/25 uppercase tracking-widest mb-2">HEALTH</p>
-              <div className="space-y-1.5">
-                {[
-                  { label: 'Encoder',  ok: camPerm === 'granted' },
-                  { label: 'Audio',    ok: micPerm === 'granted' && !isMuted },
-                  { label: 'Network',  ok: isConnected },
-                ].map(({ label, ok }) => (
-                  <div key={label} className="flex items-center justify-between">
-                    <span className="text-[10px] font-mono text-white/30">{label}</span>
-                    <span className={`text-[10px] font-mono ${ok ? 'text-green-400' : 'text-red-400'}`}>{ok ? '● OK' : '○ —'}</span>
-                  </div>
-                ))}
-              </div>
+            {/* Tab content — scrollable */}
+            <div className="flex-1 overflow-y-auto space-y-2 min-h-0">
+              {sidebarTab === 'chat' && currentStreamId && (
+                <UnifiedChatPanel
+                  streamId={currentStreamId}
+                  isHost
+                  wsSend={wsSend}
+                  wsLastMsg={wsLastMsg}
+                />
+              )}
+              {sidebarTab === 'queue' && currentStreamId && (
+                <StageQueue
+                  streamId={currentStreamId}
+                  onApprove={handleStageApprove}
+                  onKick={handleStageKick}
+                  availableSlots={availableSlots}
+                />
+              )}
+
+              {sidebarTab === 'backstage' && currentStreamId && (
+                <BackstageRoom
+                  streamId={currentStreamId}
+                  hostName={user?.username || 'Host'}
+                  sendWsMessage={wsSend}
+                  wsLastMessage={wsLastMsg}
+                  onMoveToStage={(session: BackstageSessionItem) => {
+                    // Create a stage request automatically for this backstage guest
+                    setSidebarTab('queue');
+                  }}
+                />
+              )}
+
+              {sidebarTab === 'controls' && (
+                <HostControlsPanel
+                  panelSlots={panelSlots}
+                  sendWsMessage={wsSend}
+                  streamId={currentStreamId}
+                  onKickSlot={handlePanelKick}
+                  onMoveToBackstage={(slotId) => {
+                    handlePanelKick(slotId);
+                    setSidebarTab('backstage');
+                  }}
+                  recordingIds={recordingIds}
+                  onStartRecording={(slotId) => {
+                    const slot = panelSlots.find(s => s.id === slotId);
+                    if (slot?.mediaStream && slot.userId) {
+                      startRecording(slot.userId, slot.label || slot.userId, slot.mediaStream);
+                      setPanelSlots(p => p.map(s => s.id === slotId ? { ...s, isRecording: true } : s));
+                    }
+                  }}
+                  onStopRecording={(slotId) => {
+                    const slot = panelSlots.find(s => s.id === slotId);
+                    if (slot?.userId) {
+                      stopRecording(slot.userId);
+                      setPanelSlots(p => p.map(s => s.id === slotId ? { ...s, isRecording: false } : s));
+                      setSidebarTab('recordings');
+                    }
+                  }}
+                />
+              )}
+              {sidebarTab === 'recordings' && (
+                <RecordingsPanel streamId={currentStreamId} />
+              )}
             </div>
 
-            <div className="mt-auto">
+            {/* End stream — always visible */}
+            <div className="flex-shrink-0">
               <button
                 onClick={endStream}
-                className="w-full py-3 rounded-xl font-mono text-sm text-red-400 border transition hover:bg-red-900/20"
+                className="w-full py-2.5 rounded-xl font-mono text-sm text-red-400 border transition hover:bg-red-900/20"
                 style={{ border: '1px solid rgba(127,29,29,0.5)', background: 'rgba(127,29,29,0.15)' }}
               >
                 <Square className="w-4 h-4 inline mr-1.5" /> End Stream
@@ -505,45 +713,99 @@ export default function GoLive() {
                  style={{ background: '#12121C', border: '1px solid rgba(255,255,255,0.11)' }}>
               <div className="flex items-center justify-between p-5"
                    style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-                <div>
-                  <h3 className="font-display text-xl tracking-wider text-white">INVITE GUEST</h3>
-                  <p className="text-xs font-mono text-white/30 mt-0.5">Share the link below with your panelist</p>
-                </div>
-                <button onClick={() => setInviteTarget(null)} className="p-2 hover:bg-white/10 rounded-xl transition">
+                <h3 className="font-display text-xl tracking-wider text-white">ADD TO PANEL</h3>
+                <button onClick={() => { setInviteTarget(null); setAddContentTab('guest'); setYtInput(''); }}
+                        className="p-2 hover:bg-white/10 rounded-xl transition">
                   <X className="w-5 h-5 text-white/50" />
                 </button>
               </div>
+
+              {/* Tab switcher */}
+              <div className="flex gap-1 p-3" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                {(['guest', 'watchparty'] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    onClick={() => setAddContentTab(tab)}
+                    className="flex-1 py-2 rounded-xl text-xs font-mono uppercase tracking-widest transition"
+                    style={addContentTab === tab
+                      ? { background: 'rgba(201,175,55,0.15)', border: '1px solid rgba(201,175,55,0.3)', color: '#C9AF37' }
+                      : { background: 'transparent', border: '1px solid rgba(255,255,255,0.07)', color: 'rgba(255,255,255,0.35)' }
+                    }
+                  >
+                    {tab === 'guest' ? (
+                      <span className="flex items-center justify-center gap-1.5"><UserPlus className="w-3 h-3" /> Invite Guest</span>
+                    ) : (
+                      <span className="flex items-center justify-center gap-1.5"><Youtube className="w-3 h-3" /> Watch Party</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+
               <div className="p-5 space-y-4">
-                <div>
-                  <p className="text-xs font-mono text-white/40 uppercase tracking-widest mb-2">VDO.Ninja Guest Link</p>
-                  {vdoGuestUrl ? (
-                    <div className="flex gap-2">
-                      <input value={vdoGuestUrl} readOnly className="input flex-1 text-xs text-white/60" />
-                      <button onClick={() => { copyLink(vdoGuestUrl); setInviteTarget(null); }} className="btn-primary px-3 py-2 text-xs flex items-center gap-1.5">
-                        <Copy className="w-3.5 h-3.5" /> Copy
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center py-4 gap-3">
-                      <Loader className="w-6 h-6 text-white/30 animate-spin" />
-                      <p className="text-xs font-mono text-white/30">Setting up guest room...</p>
-                      {currentStreamId && (
-                        <button onClick={() => setupVdoRoom(currentStreamId)} className="btn-ghost text-xs">
-                          Retry setup
-                        </button>
+                {addContentTab === 'guest' ? (
+                  <>
+                    <div>
+                      <p className="text-xs font-mono text-white/40 uppercase tracking-widest mb-2">VDO.Ninja Guest Link</p>
+                      {vdoGuestUrl ? (
+                        <div className="flex gap-2">
+                          <input value={vdoGuestUrl} readOnly className="input flex-1 text-xs text-white/60" />
+                          <button onClick={() => { copyLink(vdoGuestUrl); setInviteTarget(null); }} className="btn-primary px-3 py-2 text-xs flex items-center gap-1.5">
+                            <Copy className="w-3.5 h-3.5" /> Copy
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center py-4 gap-3">
+                          <Loader className="w-6 h-6 text-white/30 animate-spin" />
+                          <p className="text-xs font-mono text-white/30">Setting up guest room...</p>
+                          {currentStreamId && (
+                            <button onClick={() => setupVdoRoom(currentStreamId)} className="btn-ghost text-xs">
+                              Retry setup
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
-                  )}
-                </div>
-                <div className="p-3 rounded-xl" style={{ background: 'rgba(201,175,55,0.08)', border: '1px solid rgba(201,175,55,0.15)' }}>
-                  <p className="text-xs font-mono text-gold/70 leading-relaxed">
-                    Guests open this link in their browser and join the panel. They appear in your guest grid when connected via VDO.Ninja.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Crown className="w-4 h-4 text-gold" />
-                  <p className="text-xs font-mono text-white/40">Up to 19 guests · 20-slot panel max</p>
-                </div>
+                    <div className="p-3 rounded-xl" style={{ background: 'rgba(201,175,55,0.08)', border: '1px solid rgba(201,175,55,0.15)' }}>
+                      <p className="text-xs font-mono text-gold/70 leading-relaxed">
+                        Guests open this link in their browser and join the panel.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Crown className="w-4 h-4 text-gold" />
+                      <p className="text-xs font-mono text-white/40">Up to 19 guests · 20-slot panel max</p>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <p className="text-xs font-mono text-white/40 uppercase tracking-widest mb-2">YouTube URL or Video ID</p>
+                      <input
+                        value={ytInput}
+                        onChange={(e) => setYtInput(e.target.value)}
+                        placeholder="https://youtube.com/watch?v=... or video ID"
+                        className="input w-full text-sm"
+                        onKeyDown={(e) => e.key === 'Enter' && inviteTarget && handleLoadWatchParty(inviteTarget === 'auto' ? (panelSlots.find(s => s.type === 'empty')?.id ?? 'slot-2') : inviteTarget)}
+                      />
+                    </div>
+                    <button
+                      onClick={() => {
+                        const slotId = inviteTarget === 'auto'
+                          ? (panelSlots.find(s => s.type === 'empty')?.id ?? 'slot-2')
+                          : inviteTarget;
+                        handleLoadWatchParty(slotId);
+                      }}
+                      className="btn-primary w-full flex items-center justify-center gap-2"
+                      disabled={!ytInput.trim()}
+                    >
+                      <Tv2 className="w-4 h-4" /> Load into Panel
+                    </button>
+                    <div className="p-3 rounded-xl" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
+                      <p className="text-xs font-mono text-white/40 leading-relaxed">
+                        The video plays in a panel slot synced for all guests. Host controls play/pause for everyone.
+                      </p>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -642,7 +904,7 @@ export default function GoLive() {
               </div>
               <div className="space-y-3">
                 <div>
-                  <p className="text-xs font-mono text-white/40 mb-1.5">RTMP Server</p>
+                  <p className="text-xs font-mono text-white/40 mb-1.5">RTMP Ingest URL</p>
                   <div className="flex gap-2">
                     <code className="flex-1 text-sm bg-obsidian-100 border border-white/8 px-3 py-2 rounded-xl text-gold font-mono truncate">{RTMP_URL}</code>
                     <button onClick={() => copyLink(RTMP_URL)} className="btn-ghost p-2.5"><Copy className="w-4 h-4" /></button>
@@ -652,16 +914,100 @@ export default function GoLive() {
                   <p className="text-xs font-mono text-white/40 mb-1.5">Stream Key</p>
                   <div className="flex gap-2">
                     <div className="relative flex-1">
-                      <code className={`w-full text-sm bg-obsidian-100 border border-white/8 px-3 py-2 rounded-xl font-mono block truncate ${showKey ? 'text-white' : 'text-transparent select-none'}`}>{streamKey || '—'}</code>
-                      {!showKey && <div className="absolute inset-0 flex items-center px-3"><span className="text-white/30 font-mono text-sm">••••••••••••••••••••••••</span></div>}
+                      {keyLoading ? (
+                        <div className="flex items-center gap-2 bg-obsidian-100 border border-white/8 px-3 py-2 rounded-xl">
+                          <Loader className="w-3.5 h-3.5 text-white/30 animate-spin" />
+                          <span className="text-white/30 font-mono text-sm">Fetching key…</span>
+                        </div>
+                      ) : (
+                        <>
+                          <code className={`w-full text-sm bg-obsidian-100 border border-white/8 px-3 py-2 rounded-xl font-mono block truncate ${showKey ? 'text-white' : 'text-transparent select-none'}`}>{streamKey || '—'}</code>
+                          {!showKey && <div className="absolute inset-0 flex items-center px-3"><span className="text-white/30 font-mono text-sm">••••••••••••••••••••••••</span></div>}
+                        </>
+                      )}
                     </div>
-                    <button onClick={() => setShowKey(!showKey)} className="btn-ghost p-2.5">{showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
-                    <button onClick={() => streamKey && copyLink(streamKey)} className="btn-ghost p-2.5"><Copy className="w-4 h-4" /></button>
+                    <button onClick={() => setShowKey(!showKey)} className="btn-ghost p-2.5" disabled={keyLoading}>{showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
+                    <button onClick={() => streamKey && copyLink(streamKey)} className="btn-ghost p-2.5" disabled={keyLoading || !streamKey}><Copy className="w-4 h-4" /></button>
                   </div>
                   <p className="text-[11px] font-mono text-white/20 mt-1.5">Never share your stream key publicly.</p>
                 </div>
+                {streamKey && (
+                  <div>
+                    <p className="text-xs font-mono text-white/40 mb-1.5">WHIP Ingest URL <span className="text-white/20">(OBS 30+ → Settings → Stream → WHIP)</span></p>
+                    <div className="flex gap-2">
+                      <code className="flex-1 text-sm bg-obsidian-100 border border-white/8 px-3 py-2 rounded-xl text-gold/70 font-mono truncate">
+                        {`${window.location.origin.replace(/:\d+$/, '')}/api/whip/${streamKey}`}
+                      </code>
+                      <button
+                        onClick={() => copyLink(`${window.location.origin.replace(/:\d+$/, '')}/api/whip/${streamKey}`)}
+                        className="btn-ghost p-2.5"
+                      >
+                        <Copy className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <p className="text-[11px] font-mono text-white/20 mt-1.5">OBS 30+: use this as the WHIP endpoint. No separate stream key needed.</p>
+                  </div>
+                )}
+                {whepUrl && (
+                  <div>
+                    <p className="text-xs font-mono text-white/40 mb-1.5">WHEP Watch URL <span className="text-white/20">(for players / OBS browser source)</span></p>
+                    <div className="flex gap-2">
+                      <code className="flex-1 text-sm bg-obsidian-100 border border-white/8 px-3 py-2 rounded-xl text-green-400 font-mono truncate">{whepUrl}</code>
+                      <button onClick={() => copyLink(whepUrl)} className="btn-ghost p-2.5"><Copy className="w-4 h-4" /></button>
+                    </div>
+                    <p className="text-[11px] font-mono text-white/20 mt-1.5">Safe to share with viewers. No key exposed.</p>
+                  </div>
+                )}
+                {viewKey && (
+                  <div>
+                    <p className="text-xs font-mono text-white/40 mb-1.5">Embed URL <span className="text-white/20">(copy into any website as an iframe src)</span></p>
+                    <div className="flex gap-2">
+                      <code className="flex-1 text-sm bg-obsidian-100 border border-white/8 px-3 py-2 rounded-xl text-white/50 font-mono truncate">
+                        {`${window.location.origin}/embed/${viewKey}`}
+                      </code>
+                      <button
+                        onClick={() => copyLink(`${window.location.origin}/embed/${viewKey}`)}
+                        className="btn-ghost p-2.5"
+                      >
+                        <Copy className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {viewKey && (
+                  <div>
+                    <p className="text-xs font-mono text-white/40 mb-1.5">Alert Overlay URL <span className="text-white/20">(OBS Browser Source → transparent background)</span></p>
+                    <div className="flex gap-2">
+                      <code className="flex-1 text-sm bg-obsidian-100 border border-white/8 px-3 py-2 rounded-xl text-gold/50 font-mono truncate">
+                        {`${window.location.origin}/alerts/${viewKey}`}
+                      </code>
+                      <button
+                        onClick={() => copyLink(`${window.location.origin}/alerts/${viewKey}`)}
+                        className="btn-ghost p-2.5"
+                      >
+                        <Copy className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <p className="text-[11px] font-mono text-white/20 mt-1.5">Shows tip / follow / guest join alerts. Set browser source to 1920×1080, enable transparent background.</p>
+                  </div>
+                )}
               </div>
             </div>
+
+            {/* Stream Destinations */}
+            <DestinationsManager />
+
+            {/* Audio-only room */}
+            <label className="card flex items-center justify-between cursor-pointer">
+              <div>
+                <p className="font-mono text-sm text-white/70">Audio-only room</p>
+                <p className="text-xs font-mono text-white/30">Start with your camera off — podcast or Spaces-style</p>
+              </div>
+              <input type="checkbox" checked={audioOnly} onChange={toggleAudioOnly} className="w-4 h-4 accent-yellow-500" />
+            </label>
+
+            {/* Audio Pro */}
+            <AudioProPanel settings={audioSettings} onChange={updateAudio} />
           </div>
 
           {/* RIGHT COLUMN */}

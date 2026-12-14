@@ -1,0 +1,187 @@
+# SeeWhy LIVE — CLAUDE.md
+
+Multi-tenant live creator dashboard. TypeScript strict, React 18, Tailwind CSS, Node/Express, Prisma v5 + PostgreSQL, LiveKit SFU, BullMQ workers.
+
+## Repository layout
+
+```
+frontend/   React + Vite + Tailwind
+backend/    Node/Express + Prisma
+```
+
+## Commands
+
+```bash
+# Frontend
+cd frontend && npm run dev        # Vite dev server
+cd frontend && npx tsc --noEmit   # Type check (must be 0 errors)
+cd frontend && npm run build       # Vite production build
+
+# Backend
+cd backend && npm run dev         # ts-node-dev
+cd backend && npx tsc --noEmit    # Type check (must be 0 errors)
+cd backend && node_modules/.bin/prisma generate  # Regen Prisma client after schema changes
+```
+
+## Always after schema changes
+
+1. Add SQL to `backend/prisma/migrations/<YYYYMMDD_name>/migration.sql`
+2. Run `cd backend && node_modules/.bin/prisma generate`
+3. Run `npx tsc --noEmit` on both sides — fix all errors before committing
+
+## Design tokens (Tailwind)
+
+| Token | Use |
+|-------|-----|
+| `bg-obsidian` / `bg-obsidian-100` | Page / card backgrounds |
+| `text-gold` / `border-gold` | Accent, host badge, CTA |
+| `bg-burgundy` | Primary buttons, live badge |
+| `font-display` | Uppercase headings |
+| `font-mono` | Labels, stats, code |
+
+Dark-first. No light mode.
+
+## Auth & RBAC
+
+- JWT in `Authorization: Bearer` header
+- Middleware: `authenticateToken(req: AuthRequest, res, next)` — sets `req.user`
+- Optional: `optionalAuth` — sets `req.user` if token present, continues either way
+- Workspace roles: `owner | admin | editor | moderator | viewer`
+- `can(action)` hook from `WorkspaceContext`
+
+## Security rules (never violate)
+
+- Stream destination keys: encrypted AES-256-GCM server-side (`backend/src/utils/encrypt.ts`). Never return `streamKeyEnc` in API responses.
+- Do not copy VDO.Ninja source code. Take ideas only.
+- Keys stay server-side; guests never see them.
+- `Stream.streamKey` is the SECRET publish credential (RTMP key, WHIP bearer). Never put it in a shareable URL. Public embed/WHEP/alert URLs use `Stream.viewKey`.
+
+## What's been built
+
+### Infrastructure
+- Multi-tenant workspace system (Workspace, WorkspaceMember, AuditLog)
+- JWT auth, RBAC middleware, WorkspaceContext React provider
+- BullMQ workers: metrics, cleanup, notifications
+- WebSocket server with stream subscriptions, room channels, backstage channel
+- Auto-reconnect WebSocket hook (10 retries, exponential backoff)
+
+### Live broadcast (GoLive.tsx)
+- 20-slot panel grid (5-col) with ParticipantTile
+- Stage queue: guest requests → host approves → slot filled
+- Backstage room: private holding area before stage
+- Host controls panel: per-guest mute/volume/kick/move-to-backstage/record
+- Audio Pro mode: stereo, bitrate 128/192/320k, echo/noise/AGC toggles
+- Scene switcher: camera / screen / panel / spotlight
+
+### Streaming
+- fluent-ffmpeg relay to multiple RTMP destinations
+- StreamDestination model: AES-256-GCM encrypted keys, 10-destination limit
+- WHIP ingest endpoint (`POST /api/whip/:streamKey`) — OBS 30+ publish
+- WHEP watch endpoint (`GET /api/whep/:streamKey`) — viewer playback
+- LiveKit SFU tokens for both WHIP and WHEP
+
+### Recording
+- Per-guest recording: MediaRecorder 5-min chunks → S3 via multer
+- RecordingsPanel: grouped by guest, presigned download URLs
+- GuestRecording Prisma model with S3 key index
+
+### Embed & Overlay
+- EmbedPlayer (`/embed/:streamKey`): public WHEP iframe, postMessage API
+- AlertOverlay (`/alerts/:streamKey`): OBS browser-source, animated alert queue
+  - Alert types: tip (gold), follow (purple), guest_join (green), sub (blue)
+  - `broadcastAlert()` triggered from payments (tip) and stage (guest_join)
+
+### Chat
+- UnifiedChatPanel: WebSocket-driven, platform badges (YouTube/Twitch/Kick/internal)
+- Pinned message banner with host pin/unpin
+- Chat source config: YouTube handle, Twitch/Kick channel
+- YouTube Live Chat polling: `chat-poller.ts` — polls every 5s when live
+
+### Watch Party
+- Watch Party slot in GoLive panel: YouTube URL/ID → `type: 'youtube'` tile
+- Host play/pause syncs via `watch_sync` WebSocket message to all subscribers
+- Standalone WatchParty room page with room customizer
+
+### Monetization
+- Stripe Connect Express accounts, 10% platform fee
+- Tip persistence with leaderboard
+- Paywall system (paywallEnabled, paywallPreviewSeconds)
+- TipJar component
+
+### Direct payments & sharing
+- Creators save PayPal/Cash App/Venmo/Zelle/Chime handles (`PUT /api/users/me/payment-handles`, validated); public read at `GET /api/users/:username/payment-handles`
+- `DirectPayPanel` (viewer, under TipJar) deep-links or copies handles; `PaymentHandlesForm` in Settings → Payments
+- `ShareSheet`: native share, else Facebook/X/WhatsApp/Telegram/Snapchat links + copy link. Shares `/embed/:viewKey` (public, no login/app needed)
+
+### Panel UX
+- Expand/collapse any tile (host hover button) to a full-width row
+- Audio-only room toggle (pre-live and live): camera off, AUDIO badge on tiles
+
+### Analytics
+- Dashboard, Analytics, Discover, UserProfile pages
+- Real-time viewer count via WebSocket
+- BullMQ metrics worker
+
+### Workspace pages
+- WorkspaceLayout, WorkspaceSwitcher, RoleGate
+- Settings, Onboarding, StreamManager
+
+## Key files
+
+| File | Purpose |
+|------|---------|
+| `backend/src/websocket.ts` | WS server, all broadcast exports |
+| `backend/src/routes/index.ts` | Route registration |
+| `backend/src/services/stream-manager.ts` | RTMP relay, start/stop |
+| `backend/src/services/chat-poller.ts` | YouTube Live Chat polling |
+| `backend/src/utils/encrypt.ts` | AES-256-GCM for stream keys |
+| `backend/src/utils/s3.ts` | S3 upload + presigned URLs |
+| `frontend/src/pages/GoLive.tsx` | Main live control room |
+| `frontend/src/components/ParticipantTile.tsx` | Panel slot renderer |
+| `frontend/src/hooks/useWebSocket.ts` | Auto-reconnect WS hook |
+| `frontend/src/hooks/useGuestRecorder.ts` | MediaRecorder per guest |
+| `frontend/src/hooks/useAudioPro.ts` | Pro audio settings |
+
+## Prisma models (key additions)
+
+- `StageRequest` — guest stage requests with status
+- `BackstageSession` — backstage holding sessions
+- `StreamDestination` — encrypted RTMP destinations
+- `GuestRecording` — S3 chunk metadata
+- `ChatMessage` — with userId, avatarUrl, isPinned, platform source
+- `Stream` — youtubeHandle, twitchChannel, kickChannel, pinnedChatText
+
+## Environment variables required
+
+```
+DATABASE_URL
+JWT_SECRET
+DESTINATION_KEY_SECRET      # AES-256-GCM key derivation
+LIVEKIT_HOST / API_KEY / SECRET
+STRIPE_SECRET_KEY / WEBHOOK_SECRET
+AWS_ACCESS_KEY_ID / SECRET_ACCESS_KEY / S3_BUCKET
+YOUTUBE_API_KEY             # optional — enables Live Chat polling
+```
+
+## Known gaps / not yet wired
+
+- Supabase: some older services still reference it (watchparty route, supabase.ts)
+- LiveKit, Stripe, S3 require real keys to test end-to-end
+- Real clip rendering is mock — needs a video vendor
+- Stage approval doesn't yet auto-move guest into LiveKit room
+- Viewer polls / scoreboard poll every 4s (not live push)
+- Twitch/Kick chat polling not yet built (YouTube only)
+- Each Go Live creates a new Stream with new streamKey/viewKey, so OBS key and overlay URLs change per stream. Fix: stable per-user keys.
+- StreamView HLS URL is built from streamKey (exposes publish key to viewers; hidden for non-owners so currently broken for them)
+- `/streams/:id` is behind login; only `/embed/:viewKey` is public for outsiders
+- 10-minute video posts not built
+
+## Conventions
+
+- No `any` in new code — use Prisma-generated types
+- Route files use `Promise<void>` return type and explicit `return` on `res.json()`
+- Frontend components use Tailwind only — no CSS modules
+- Toast via `react-hot-toast`
+- API calls via `@/utils/api` (axios instance with Bearer token)
+- All migrations in `backend/prisma/migrations/<date_name>/migration.sql`
+- Commit attribution: follow the trailer lines given by the session (do not hardcode a model name here)

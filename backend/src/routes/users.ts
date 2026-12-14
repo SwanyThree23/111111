@@ -245,4 +245,50 @@ router.patch('/me/profile', authenticateToken, async (req: AuthRequest, res: Res
   }
 });
 
+// ── Direct payment handles (no platform fee) ─────────────────────────────────
+
+const handle = z.string().trim().transform((v) => v.replace(/^[@$]/, '')).pipe(z.string().regex(/^[A-Za-z0-9._-]{1,40}$/)).nullable().optional();
+const handlesSchema = z.object({
+  paypalHandle:  handle,
+  cashappHandle: handle,
+  venmoHandle:   handle,
+  chimeHandle:   handle,
+  zelleContact:  z.string().trim().regex(/^[A-Za-z0-9._%+@-]{3,80}$/).nullable().optional(),
+});
+const HANDLE_SELECT = { paypalHandle: true, cashappHandle: true, venmoHandle: true, zelleContact: true, chimeHandle: true } as const;
+
+router.put('/me/payment-handles', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const body = handlesSchema.parse(req.body);
+    const data = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined));
+    const user = await prisma.user.update({ where: { id: req.user!.id }, data, select: HANDLE_SELECT });
+    res.json({ handles: user });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Invalid handle format' }); return; }
+    logger.error('Update payment handles error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.get('/me/payment-handles', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const user = await prisma.user.findUnique({ where: { id: req.user!.id }, select: HANDLE_SELECT });
+    res.json({ handles: user });
+  } catch (err) {
+    logger.error('Get payment handles error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.get('/:username/payment-handles', async (req, res: Response): Promise<void> => {
+  try {
+    const user = await prisma.user.findUnique({ where: { username: req.params.username }, select: HANDLE_SELECT });
+    if (!user) { res.status(404).json({ error: 'User not found' }); return; }
+    res.json({ handles: user });
+  } catch (err) {
+    logger.error('Public payment handles error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 export default router;

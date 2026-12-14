@@ -2,12 +2,13 @@ import { useState, useEffect } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Video, BarChart3, Settings, LogOut,
-  Menu, ChevronLeft, Radio, Tv2, Wifi, WifiOff, Compass, Bell,
+  Menu, ChevronLeft, Radio, Tv2, Wifi, WifiOff, Compass, Bell, Building2,
 } from 'lucide-react';
 import { useAuth } from '@/utils/auth';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import api from '@/utils/api';
+import { Workspace } from '@/types';
 import BottomTabBar from './BottomTabBar';
 import MobileDrawer from './MobileDrawer';
 
@@ -29,11 +30,15 @@ export default function Layout() {
   const { isMobile } = useBreakpoint();
 
   const [unreadCount, setUnreadCount] = useState(0);
+  const [myWorkspaces, setMyWorkspaces] = useState<Workspace[]>([]);
 
   useEffect(() => {
     api.get('/users/me/notifications')
       .then((r) => setUnreadCount(r.data.unreadCount ?? 0))
       .catch(() => {/* silently ignore */});
+    api.get('/workspaces/mine')
+      .then((r) => setMyWorkspaces(r.data))
+      .catch(() => {});
   }, []);
 
   const handleGoLive = () => navigate('/go-live');
@@ -164,6 +169,30 @@ export default function Layout() {
               </Link>
             );
           })}
+
+          {/* Workspace shortcuts */}
+          {myWorkspaces.length > 0 && (
+            <div className="pt-2 border-t border-white/5 mt-2">
+              {!collapsed && (
+                <p className="text-[10px] font-mono text-white/20 uppercase tracking-widest px-2 mb-1.5">Workspaces</p>
+              )}
+              {myWorkspaces.slice(0, 3).map((ws) => {
+                const wsPath = `/dashboard/${ws.slug}/overview`;
+                const active = location.pathname.startsWith(`/dashboard/${ws.slug}`);
+                return (
+                  <Link
+                    key={ws.id}
+                    to={wsPath}
+                    title={ws.name}
+                    className={`${active ? 'nav-link-active' : 'nav-link'} ${collapsed ? 'justify-center px-3' : ''}`}
+                  >
+                    <Building2 className="w-5 h-5 flex-shrink-0" />
+                    {!collapsed && <span className="truncate">{ws.name}</span>}
+                  </Link>
+                );
+              })}
+            </div>
+          )}
         </nav>
 
         {/* Connection status */}

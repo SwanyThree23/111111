@@ -16,6 +16,54 @@ enum StreamStatus {
   ERROR
 }
 
+enum WorkspaceRole {
+  owner
+  admin
+  editor
+  moderator
+  viewer
+}
+
+model Workspace {
+  id          String             @id @default(cuid())
+  name        String
+  slug        String             @unique
+  plan        String             @default("free")
+  logoUrl     String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  members     WorkspaceMember[]
+  streams     Stream[]
+  auditLogs   AuditLog[]
+}
+
+model WorkspaceMember {
+  id           String        @id @default(cuid())
+  workspaceId  String
+  userId       String?
+  role         WorkspaceRole @default(viewer)
+  inviteEmail  String?
+  inviteToken  String?       @unique
+  invitedAt    DateTime      @default(now())
+  acceptedAt   DateTime?
+  createdAt    DateTime      @default(now())
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user         User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+}
+
+model AuditLog {
+  id          String    @id @default(cuid())
+  workspaceId String
+  userId      String
+  action      String
+  metadata    Json?
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
 model User {
   id              String         @id @default(cuid())
   email           String         @unique
@@ -27,16 +75,27 @@ model User {
   bio             String?
   role            String         @default("user")
   stripeAccountId String?
+  paypalHandle    String?
+  cashappHandle   String?
+  venmoHandle     String?
+  zelleContact    String?
+  chimeHandle     String?
   isPublic        Boolean        @default(true)
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
-  streams         Stream[]
-  apiKeys         ApiKey[]
-  following       Follow[]       @relation("follower")
-  followers       Follow[]       @relation("following")
-  tipsSent        Tip[]          @relation("tipper")
-  tipsReceived    Tip[]          @relation("tippee")
-  notifications   Notification[]
+  streams          Stream[]
+  apiKeys          ApiKey[]
+  following        Follow[]          @relation("follower")
+  followers        Follow[]          @relation("following")
+  tipsSent         Tip[]             @relation("tipper")
+  tipsReceived     Tip[]             @relation("tippee")
+  notifications    Notification[]
+  workspaces       WorkspaceMember[]
+  auditLogs        AuditLog[]
+  stageRequests      StageRequest[]
+  backstageSessions  BackstageSession[]
+  streamDestinations StreamDestination[]
+  guestRecordings    GuestRecording[]    @relation("GuestRecordingUser")
 }
 
 model Follow {
@@ -64,9 +123,11 @@ model ApiKey {
 model Stream {
   id                   String        @id @default(cuid())
   userId               String
+  workspaceId          String?
   title                String
   description          String?
   streamKey            String        @unique
+  viewKey              String        @unique @default(cuid())
   destinations         Json          @default("[]")
   status               StreamStatus  @default(IDLE)
   isLive               Boolean       @default(false)
@@ -79,13 +140,21 @@ model Stream {
   scheduledAt          DateTime?
   startedAt            DateTime?
   endedAt              DateTime?
+  youtubeHandle        String?       // e.g. "UCxxxxxx" — YouTube live chat source
+  twitchChannel        String?       // e.g. "channelname" — Twitch IRC source
+  kickChannel          String?       // e.g. "channelname" — Kick chat source
+  pinnedChatText       String?       // cached pinned message text for quick render
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
   user                 User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace            Workspace?    @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
   stats                StreamStats[]
   vdoRoom              VdoRoom?
   chatMessages         ChatMessage[]
+  stageRequests        StageRequest[]
+  backstageSessions    BackstageSession[]
   tips                 Tip[]
+  guestRecordings      GuestRecording[]
 }
 
 model StreamStats {
@@ -124,16 +193,72 @@ model VdoParticipant {
   room     VdoRoom   @relation(fields: [roomId], references: [id], onDelete: Cascade)
 }
 
+enum StageRequestStatus {
+  pending
+  approved
+  rejected
+  left
+}
+
+model StageRequest {
+  id          String              @id @default(cuid())
+  streamId    String
+  userId      String?
+  guestName   String
+  status      StageRequestStatus  @default(pending)
+  slotId      String?
+  requestedAt DateTime            @default(now())
+  resolvedAt  DateTime?
+  stream      Stream              @relation(fields: [streamId], references: [id], onDelete: Cascade)
+  user        User?               @relation(fields: [userId],   references: [id], onDelete: SetNull)
+}
+
+// Backstage: guests wait privately before host moves them on-stage
+model BackstageSession {
+  id        String    @id @default(cuid())
+  streamId  String
+  userId    String?
+  guestName String
+  status    String    @default("waiting")  // waiting | moved | left
+  joinedAt  DateTime  @default(now())
+  leftAt    DateTime?
+  stream    Stream    @relation(fields: [streamId], references: [id], onDelete: Cascade)
+  user      User?     @relation(fields: [userId],   references: [id], onDelete: SetNull)
+
+  @@index([streamId, status])
+}
+
+// Server-side RTMP relay destinations — stream keys never leave the server
+model StreamDestination {
+  id           String   @id @default(cuid())
+  userId       String
+  label        String
+  platform     String   // youtube | twitch | kick | facebook | twitter | custom
+  rtmpBaseUrl  String   // e.g. rtmp://a.rtmp.youtube.com/live2
+  streamKeyEnc String   // AES-256-GCM encrypted: iv:authTag:ciphertext (hex)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+}
+
 model ChatMessage {
   id               String   @id @default(cuid())
   streamId         String
+  userId           String?  // set when sender is an authenticated user
   username         String
   message          String
-  platform         String   @default("internal")
+  platform         String   @default("internal") // internal | youtube | twitch | kick
+  avatarUrl        String?
+  isPinned         Boolean  @default(false)
   isModerated      Boolean  @default(false)
   moderationResult Json?
   timestamp        DateTime @default(now())
   stream           Stream   @relation(fields: [streamId], references: [id], onDelete: Cascade)
+
+  @@index([streamId, timestamp])
 }
 
 model Tip {
@@ -182,4 +307,26 @@ model SystemMetrics {
   totalViewers   Int      @default(0)
   totalBandwidth Float    @default(0)
   timestamp      DateTime @default(now())
+}
+
+// Per-guest recording chunks — uploaded from browser MediaRecorder in 5-min slices
+model GuestRecording {
+  id          String   @id @default(cuid())
+  streamId    String
+  guestUserId String
+  guestName   String   @default("")
+  sessionId   String   // UUID grouping all chunks of one continuous recording session
+  chunkIndex  Int
+  s3Key       String
+  s3Bucket    String
+  durationMs  Int      @default(0)
+  sizeBytes   Int      @default(0)
+  status      String   @default("done") // uploading | done | failed
+  createdAt   DateTime @default(now())
+
+  stream      Stream   @relation(fields: [streamId],    references: [id], onDelete: Cascade)
+  guest       User     @relation("GuestRecordingUser",  fields: [guestUserId], references: [id])
+
+  @@index([streamId, guestUserId])
+  @@index([sessionId])
 }

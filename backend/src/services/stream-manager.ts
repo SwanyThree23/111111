@@ -2,6 +2,7 @@ import ffmpeg from 'fluent-ffmpeg';
 import { prisma } from '../server';
 import { broadcastMetrics, broadcastStreamStatus } from '../websocket';
 import { notificationsQueue } from '../workers';
+import { decryptKey } from '../utils/encrypt';
 import { logger } from '../config/logger';
 
 interface ActiveStream {
@@ -20,9 +21,31 @@ class StreamManager {
     const stream = await prisma.stream.findUnique({ where: { id: streamId } });
     if (!stream) throw new Error('Stream not found');
 
-    const destinations = stream.destinations as string[];
-    if (!destinations || destinations.length === 0) {
-      throw new Error('No destinations configured');
+    // Load server-side encrypted destinations for this user
+    const dbDestinations = await prisma.streamDestination.findMany({
+      where: { userId: stream.userId, isActive: true },
+    });
+
+    // Fallback: use legacy destinations field if no DB destinations configured
+    const legacyUrls = (stream.destinations as string[]) ?? [];
+    const destUrls: string[] = [];
+
+    for (const dest of dbDestinations) {
+      try {
+        const key = decryptKey(dest.streamKeyEnc);
+        destUrls.push(`${dest.rtmpBaseUrl}/${key}`);
+      } catch {
+        logger.warn(`Failed to decrypt key for destination ${dest.id} — skipping`);
+      }
+    }
+
+    // If no DB destinations, fall through to legacy (raw URLs from stream.destinations)
+    if (destUrls.length === 0 && legacyUrls.length > 0) {
+      destUrls.push(...legacyUrls);
+    }
+
+    if (destUrls.length === 0) {
+      throw new Error('No active destinations configured. Add at least one destination in Settings.');
     }
 
     const inputUrl = `rtmp://localhost:1935/live/${stream.streamKey}`;
@@ -33,8 +56,8 @@ class StreamManager {
       .audioCodec('copy')
       .format('flv');
 
-    // Output to each destination
-    destinations.forEach((dest) => {
+    // Output to each decrypted destination URL
+    destUrls.forEach((dest) => {
       command.output(dest);
     });
 
