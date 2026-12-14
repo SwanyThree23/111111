@@ -1,7 +1,7 @@
 import { Router, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../server';
-import { authenticateToken, AuthRequest } from '../middleware/auth';
+import { authenticateToken, optionalAuth, AuthRequest } from '../middleware/auth';
 import { broadcastAlert, notifyHost, notifyUser, broadcastGuestSpotlight, broadcastStageOrder, getLatencyHistory } from '../websocket';
 import { vdoNinjaService } from '../services/vdo-ninja';
 import { syncGuestRelays, activeGuestRelayCount, getCostreams, MAX_GUEST_RELAYS_PER_STREAM } from '../services/guest-relay';
@@ -196,7 +196,7 @@ router.put('/:streamId/order', authenticateToken, async (req: AuthRequest, res: 
 });
 
 // GET /api/stage/:streamId/costreams — viewers: guests currently broadcasting, with public channel links
-router.get('/:streamId/costreams', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/:streamId/costreams', optionalAuth, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const stream = await prisma.stream.findUnique({ where: { id: req.params.streamId }, select: { id: true } });
     if (!stream) { res.status(404).json({ error: 'Stream not found' }); return; }
@@ -226,7 +226,7 @@ router.put('/:streamId/pin', authenticateToken, async (req: AuthRequest, res: Re
 });
 
 // GET /api/stage/:streamId/lineup — viewers: the on-stage order (host tile first if pinned), names and avatars only
-router.get('/:streamId/lineup', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/:streamId/lineup', optionalAuth, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const stream = await prisma.stream.findUnique({
       where: { id: req.params.streamId },

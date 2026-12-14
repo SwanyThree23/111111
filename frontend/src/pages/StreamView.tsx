@@ -288,7 +288,7 @@ export default function StreamView() {
             <div className="flex items-center gap-2 flex-shrink-0">
               <span className={STATUS_BADGE[stream.status] || 'badge bg-white/10'}>{stream.status}</span>
               {!isLive
-                ? <button onClick={startStream} disabled={starting} className="btn-primary flex items-center gap-2 text-sm disabled:opacity-40"><Play className="w-4 h-4" />{starting ? 'Starting…' : 'Start'}</button>
+                ? isOwner && <button onClick={startStream} disabled={starting} className="btn-primary flex items-center gap-2 text-sm disabled:opacity-40"><Play className="w-4 h-4" />{starting ? 'Starting…' : 'Start'}</button>
                 : isOwner && <button onClick={stopStream} disabled={stopping} className="btn-danger flex items-center gap-2 text-sm disabled:opacity-40"><Square className="w-4 h-4" />{stopping ? 'Stopping…' : 'Stop'}</button>
               }
               {isLive && !isOwner && (
