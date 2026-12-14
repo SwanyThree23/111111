@@ -21,6 +21,7 @@ import { useWebSocket } from '@/hooks/useWebSocket';
 import toast from 'react-hot-toast';
 import ParticipantTile, { PanelSlot } from '@/components/ParticipantTile';
 import StageQueue from '@/components/StageQueue';
+import ResponsiveTabs from '@/components/ResponsiveTabs';
 import GuestDestinationsCard from '@/components/GuestDestinationsCard';
 import HostControlsPanel from '@/components/HostControlsPanel';
 import BackstageRoom, { BackstageSessionItem } from '@/components/BackstageRoom';
@@ -365,7 +366,7 @@ export default function GoLive() {
   // ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ──
   if (isLive) {
     return (
-      <div className="h-screen flex flex-col text-white overflow-hidden" style={{ background: '#07070D' }}>
+      <div className="h-[100dvh] flex flex-col text-white overflow-hidden" style={{ background: '#07070D' }}>
 
         {/* ── RECONNECT BANNER ──────────────────────────────── */}
         {isReconnecting && (
@@ -376,7 +377,7 @@ export default function GoLive() {
         )}
 
         {/* ── TOP STATS BAR ─────────────────────────────────── */}
-        <div className="flex items-center gap-3 px-4 h-12 flex-shrink-0 overflow-x-auto"
+        <div className="flex items-center gap-3 px-3 sm:px-4 h-12 flex-shrink-0 overflow-x-auto no-scrollbar pt-safe"
              style={{ background: '#11111B', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
           {/* LIVE badge */}
           <div className="flex items-center gap-1.5 px-3 py-1 rounded-full flex-shrink-0"
@@ -425,10 +426,10 @@ export default function GoLive() {
         </div>
 
         {/* ── CONTROL ROOM BODY ─────────────────────────────── */}
-        <div className="flex flex-1 min-h-0 p-2 gap-2 overflow-hidden">
+        <div className="flex flex-col lg:flex-row flex-1 min-h-0 p-2 gap-2 overflow-y-auto lg:overflow-hidden overscroll-contain pb-safe">
 
           {/* Left: preview + scene switcher */}
-          <div className="w-48 xl:w-56 flex-shrink-0 flex flex-col gap-2">
+          <div className="w-full lg:w-48 xl:w-56 flex-shrink-0 flex flex-col gap-2 order-3 lg:order-1">
             {/* Preview */}
             <div className="rounded-xl overflow-hidden relative flex-shrink-0"
                  style={{ aspectRatio: '16/9', background: '#0A0A0F', border: '1px solid rgba(255,255,255,0.08)' }}>
@@ -492,7 +493,7 @@ export default function GoLive() {
           </div>
 
           {/* Center: 20-slot panel grid */}
-          <div className="flex-1 min-w-0 flex flex-col gap-2 overflow-hidden">
+          <div className="flex-1 min-w-0 flex flex-col gap-2 lg:overflow-hidden order-1 lg:order-2 min-h-[55dvh] lg:min-h-0">
             {/* Panel header */}
             <div className="flex items-center justify-between flex-shrink-0">
               <div className="flex items-center gap-2">
@@ -554,7 +555,7 @@ export default function GoLive() {
           </div>
 
           {/* Right: tabbed sidebar — Queue / Backstage / Controls */}
-          <div className="w-56 xl:w-64 flex-shrink-0 flex flex-col gap-2 overflow-hidden">
+          <div className="w-full lg:w-56 xl:w-64 flex-shrink-0 flex flex-col gap-2 overflow-hidden order-2 lg:order-3 h-[75dvh] lg:h-auto">
 
             {/* Stream info strip */}
             <div className="rounded-xl px-3 py-2.5 flex-shrink-0"
@@ -604,32 +605,18 @@ export default function GoLive() {
               </button>
             </div>
 
-            {/* Tab selector */}
-            <div className="flex rounded-xl overflow-hidden flex-shrink-0"
-                 style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
-              {([
-                { id: 'chat'       as const, label: 'Chat'      },
-                { id: 'queue'      as const, label: 'Queue'    },
-                { id: 'backstage'  as const, label: 'Backstage'},
-                { id: 'controls'   as const, label: 'Controls' },
-                { id: 'recordings' as const, label: 'Recs'     },
-              ] as const).map(({ id, label }) => (
-                <button
-                  key={id}
-                  onClick={() => setSidebarTab(id)}
-                  className={`flex-1 py-1.5 text-[10px] font-mono transition ${
-                    sidebarTab === id
-                      ? 'bg-burgundy/40 text-white border-b border-burgundy-light/40'
-                      : 'text-white/30 hover:text-white/60'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {/* Tab content — scrollable */}
-            <div className="flex-1 overflow-y-auto space-y-2 min-h-0">
+            <ResponsiveTabs
+              className="flex-1"
+              active={sidebarTab}
+              onChange={setSidebarTab}
+              tabs={[
+                { id: 'chat', label: 'Chat' },
+                { id: 'queue', label: 'Queue' },
+                { id: 'backstage', label: 'Backstage' },
+                { id: 'controls', label: 'Controls' },
+                { id: 'recordings', label: 'Recs' },
+              ]}
+            >
               {sidebarTab === 'chat' && currentStreamId && (
                 <UnifiedChatPanel
                   streamId={currentStreamId}
@@ -695,7 +682,7 @@ export default function GoLive() {
               {sidebarTab === 'recordings' && (
                 <RecordingsPanel streamId={currentStreamId} />
               )}
-            </div>
+            </ResponsiveTabs>
 
             {/* End stream — always visible */}
             <div className="flex-shrink-0">

@@ -133,6 +133,11 @@ Dark-first. No light mode.
 - `DirectPayPanel` (viewer, under TipJar) deep-links or copies handles; `PaymentHandlesForm` in Settings → Payments
 - `ShareSheet`: native share, else Facebook/X/WhatsApp/Telegram/Snapchat links + copy link. Shares `/embed/:viewKey` (public, no login/app needed)
 
+### Mobile UX
+- `xs` breakpoint (380px). Below it, `ResponsiveTabs` collapses pills into an accordion picker; above, scrollable pills. Touch swipe left/right switches tabs (`useSwipeTabs`; ignores inputs, horizontally scrollable areas and mostly-vertical drags). `SwipeTabsMain` swipes between bottom-tab pages (top-level tab routes only)
+- `MiniAudioProvider` (in `main.tsx`) owns one `<audio>` + hls.js above the router: viewers tap the headphones button in StreamView to keep listening across pages; `MiniAudioPlayer` bar sits above the bottom tab bar; Media Session API for lock-screen controls
+- GoLive control room stacks vertically below `lg`; glass/gradient card styles, 44px touch targets, 16px inputs (no iOS zoom), safe-area insets, `dvh` heights
+
 ### Panel UX
 - Expand/collapse any tile (host hover button) to a full-width row
 - Audio-only room toggle (pre-live and live): camera off, AUDIO badge on tiles

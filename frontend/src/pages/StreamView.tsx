@@ -14,6 +14,8 @@ import TipJar from '@/components/TipJar';
 import DirectPayPanel from '@/components/DirectPayPanel';
 import ShareSheet from '@/components/ShareSheet';
 import GuestStagePanel from '@/components/GuestStagePanel';
+import { useMiniAudio } from '@/context/MiniAudio';
+import { Headphones } from 'lucide-react';
 import ChatPanel from '@/components/ChatPanel';
 import ParticipantTile, { PanelSlot } from '@/components/ParticipantTile';
 
@@ -33,6 +35,7 @@ export default function StreamView() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const mini = useMiniAudio();
 
   const [stream, setStream] = useState<Stream | null>(null);
   const [stats, setStats] = useState<StreamStats | null>(null);
@@ -237,19 +240,19 @@ export default function StreamView() {
       )}
 
       {/* ── MAIN CONTENT ────────────────────────────────────────── */}
-      <div className="flex flex-1 min-h-0">
+      <div className="flex flex-col lg:flex-row flex-1 min-h-0">
 
         {/* Left: video + panel strip */}
         <div className="flex-1 flex flex-col min-w-0">
 
           {/* Page header */}
-          <div className="px-6 py-4 flex items-center gap-3"
+          <div className="px-3 sm:px-6 py-3 sm:py-4 flex items-center gap-2 sm:gap-3 flex-wrap xs:flex-nowrap"
                style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
             <Link to="/streams" className="btn-ghost p-2 flex-shrink-0">
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div className="flex-1 min-w-0">
-              <h1 className="font-display text-2xl xl:text-3xl tracking-wider text-white truncate">{stream.title.toUpperCase()}</h1>
+              <h1 className="font-display text-xl sm:text-2xl xl:text-3xl tracking-wider text-white truncate">{stream.title.toUpperCase()}</h1>
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
               <span className={STATUS_BADGE[stream.status] || 'badge bg-white/10'}>{stream.status}</span>
@@ -257,6 +260,20 @@ export default function StreamView() {
                 ? <button onClick={startStream} disabled={starting} className="btn-primary flex items-center gap-2 text-sm disabled:opacity-40"><Play className="w-4 h-4" />{starting ? 'Starting…' : 'Start'}</button>
                 : isOwner && <button onClick={stopStream} disabled={stopping} className="btn-danger flex items-center gap-2 text-sm disabled:opacity-40"><Square className="w-4 h-4" />{stopping ? 'Stopping…' : 'Stop'}</button>
               }
+              {isLive && !isOwner && (
+                <button
+                  onClick={() => {
+                    if (mini.track?.streamId === id) { mini.stop(); return; }
+                    videoRef.current?.pause();
+                    mini.play({ streamId: id!, title: stream.title, subtitle: stream.user?.username,
+                                hlsUrl: `https://seewhylive.online/hls/${stream.viewKey}/index.m3u8` });
+                    toast.success('Audio keeps playing while you browse');
+                  }}
+                  aria-label="Listen in the background"
+                  className={`p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg transition ${mini.track?.streamId === id ? 'bg-gold/20 text-gold' : 'bg-white/5 text-white/60 hover:bg-white/10'}`}>
+                  <Headphones className="w-4 h-4" />
+                </button>
+              )}
               <button onClick={() => setSideOpen((o) => !o)} className={`p-2 rounded-lg transition ${sideOpen ? 'bg-white/10 text-white' : 'bg-white/5 text-white/40 hover:bg-white/8'}`}>
                 <MessageCircle className="w-4 h-4" />
               </button>
@@ -264,7 +281,7 @@ export default function StreamView() {
           </div>
 
           {/* Video player */}
-          <div className="relative bg-black flex-shrink-0" style={{ aspectRatio: '16/9', maxHeight: '70vh' }}>
+          <div className="relative bg-black flex-shrink-0" style={{ aspectRatio: '16/9', maxHeight: '70dvh' }}>
             <video ref={videoRef} className="w-full h-full object-contain" controls={!paywallActive} playsInline />
 
             {/* Offline overlay */}
@@ -346,7 +363,7 @@ export default function StreamView() {
           )}
 
           {/* ── LOWER AREA: metrics + stream key (owner only) ──── */}
-          <div className="p-6 space-y-4 flex-1">
+          <div className="p-3 sm:p-6 space-y-4 flex-1">
             {/* Revenue card */}
             {isOwner && (
               <div className="card border-gold/10 bg-gold/3 flex items-center justify-between">
@@ -387,8 +404,8 @@ export default function StreamView() {
 
         {/* ── RIGHT SIDEBAR ──────────────────────────────────── */}
         {sideOpen && (
-          <div className="w-72 xl:w-80 flex-shrink-0 flex flex-col"
-               style={{ background: '#11111B', borderLeft: '1px solid rgba(255,255,255,0.08)' }}>
+          <div className="w-full lg:w-72 xl:w-80 flex-shrink-0 flex flex-col pb-24 lg:pb-0"
+               style={{ background: '#11111B', borderLeft: '1px solid rgba(255,255,255,0.08)', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
 
             {/* Raise hand / join stage / guest destinations */}
             {!isOwner && user && stream.isLive && (

@@ -2,6 +2,7 @@
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
+    screens: { xs: '380px', sm: '640px', md: '768px', lg: '1024px', xl: '1280px', '2xl': '1536px' },
     extend: {
       colors: {
         burgundy: {
@@ -41,8 +42,10 @@ export default {
       animation: {
         'pulse-gold': 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
         'scan': 'scan 3s linear infinite',
+        'slide-up': 'slide-up 0.25s ease-out',
       },
       keyframes: {
+        'slide-up': { '0%': { transform: 'translateY(12px)', opacity: '0' }, '100%': { transform: 'translateY(0)', opacity: '1' } },
         scan: {
           '0%': { transform: 'translateY(-100%)' },
           '100%': { transform: 'translateY(100vh)' },

@@ -9,7 +9,7 @@ import { useWebSocket } from '@/hooks/useWebSocket';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import api from '@/utils/api';
 import { Workspace } from '@/types';
-import BottomTabBar from './BottomTabBar';
+import BottomTabBar, { SwipeTabsMain } from './BottomTabBar';
 import MobileDrawer from './MobileDrawer';
 
 const NAV = [
@@ -74,9 +74,9 @@ export default function Layout() {
         <MobileDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} />
 
         {/* Content area — padded for fixed header and bottom tab bar */}
-        <main className="pt-14 pb-16 px-4 min-h-screen">
+        <SwipeTabsMain className="pt-14 pb-24 px-3 xs:px-4 min-h-[100dvh]">
           <Outlet />
-        </main>
+        </SwipeTabsMain>
 
         <BottomTabBar />
       </div>
