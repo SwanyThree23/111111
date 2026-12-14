@@ -9,7 +9,7 @@ export default function MiniAudioPlayer() {
   return (
     <div
       className="fixed z-[60] left-2 right-2 md:left-auto md:right-4 md:w-80 glass-strong rounded-2xl flex items-center gap-2 pl-2 pr-1 py-1.5 shadow-2xl animate-slide-up"
-      style={{ bottom: 'calc(4.25rem + env(safe-area-inset-bottom))' }}
+      style={{ bottom: 'calc(var(--tabbar-h, 4.25rem) + env(safe-area-inset-bottom))', transition: 'bottom 300ms ease-out' }}
       role="region" aria-label="Audio player"
     >
       <button onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}
