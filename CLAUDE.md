@@ -81,6 +81,17 @@ Dark-first. No light mode.
 - WHEP watch endpoint (`GET /api/whep/:viewKey`, public key) — viewer playback
 - LiveKit SFU tokens for both WHIP and WHEP
 
+### Guest Destinations & stage
+- Host opt-in per stream (`PUT /api/streams/:id/guest-destinations`); approved guests opt in themselves (`PUT /api/stage/:streamId/relay`). One independent ffmpeg per guest (`services/guest-relay.ts`) copies the host's `live/<streamKey>` input to that guest's own `StreamDestination` rows. Keys are decrypted only at spawn; host sees platform labels only (`GET /stage/:streamId/relays`). Max 10 guest relays/stream; stopped on leave/kick/stream stop; restarted when the guest edits destinations
+- Custom destination URLs must be public `rtmp(s)://` (`isSafeRtmpUrl`): no file:/http:, loopback, private ranges, credentials
+- Raise hand (viewer, `GuestStagePanel`) → host WS push `stage_request_new` → one-tap "Bring on stage" → guest WS push `stage_approved` with the VDO.Ninja guest link. Guest name is the authenticated username, never client-supplied
+- WebSocket identity comes from a JWT in `subscribe`; `role:'host'` is granted only if the user owns the stream (`host_verified`). `host_control`, `watch_sync`, room/backstage relays require it. LiveKit token `isHost` is derived server-side (owner of `stream-<id>`)
+
+### RTMP ingest lifecycle
+- nginx `on_publish` / `on_publish_done` hooks call `POST /api/rtmp/*?token=$RTMP_HOOK_TOKEN`; unknown keys are rejected at ingest. Hooks are disabled (403) until `RTMP_HOOK_TOKEN` is set. nginx.conf is a template filled by `entrypoint.sh`
+- `startStream` only arms (STARTING); the relay launches when the encoder publishes; LIVE is set on the first ffmpeg progress frame; encoder drop returns to STARTING (OBS may reconnect); relay errors retry 3x then ERROR; boot reconciles stale rows
+- Env: `RTMP_HOOK_TOKEN`, `RTMP_INGEST_URL`, `RTMP_HLS_URL`, `RTMP_STAT_URL`, `TRUST_PROXY`, `API_RATE_LIMIT` (default 3000/15min), `AUTH_RATE_LIMIT` (default 50/15min)
+
 ### Recording
 - Per-guest recording: MediaRecorder 5-min chunks → S3 via multer
 - RecordingsPanel: grouped by guest, presigned download URLs
@@ -178,7 +189,9 @@ HLS_RELAY=true              # optional — relay public streams to nginx 'hls' a
 - Supabase: some older services still reference it (watchparty route, supabase.ts)
 - LiveKit, Stripe, S3 require real keys to test end-to-end
 - Real clip rendering is mock — needs a video vendor
-- Stage approval doesn't yet auto-move guest into LiveKit room
+- Guests join via the VDO.Ninja link; LiveKit panel video is not wired (no `livekit-client` in the frontend)
+- Prisma migrations have no baseline: use `prisma db push` on a fresh DB (`migrate deploy` fails)
+- WHEP "backed by LiveKit" is unverified (LiveKit has no generic WHEP endpoint); nginx-rtmp image `tiangolo/nginx-rtmp` build untested here
 - Viewer polls / scoreboard poll every 4s (not live push)
 - Kick chat ingestion not built (no public API; needs the undocumented chatroom lookup)
 - `/streams/:id` is behind login; only `/embed/:viewKey` is public for outsiders

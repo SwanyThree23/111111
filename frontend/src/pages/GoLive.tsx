@@ -21,6 +21,7 @@ import { useWebSocket } from '@/hooks/useWebSocket';
 import toast from 'react-hot-toast';
 import ParticipantTile, { PanelSlot } from '@/components/ParticipantTile';
 import StageQueue from '@/components/StageQueue';
+import GuestDestinationsCard from '@/components/GuestDestinationsCard';
 import HostControlsPanel from '@/components/HostControlsPanel';
 import BackstageRoom, { BackstageSessionItem } from '@/components/BackstageRoom';
 import DestinationsManager from '@/components/DestinationsManager';
@@ -638,12 +639,16 @@ export default function GoLive() {
                 />
               )}
               {sidebarTab === 'queue' && currentStreamId && (
+                <>
                 <StageQueue
                   streamId={currentStreamId}
                   onApprove={handleStageApprove}
                   onKick={handleStageKick}
                   availableSlots={availableSlots}
+                  refreshSignal={wsLastMsg?.type === 'stage_request_new' ? wsLastMsg : undefined}
                 />
+                <div className="mt-2"><GuestDestinationsCard streamId={currentStreamId} wsLastMsg={wsLastMsg} /></div>
+                </>
               )}
 
               {sidebarTab === 'backstage' && currentStreamId && (
@@ -744,6 +749,15 @@ export default function GoLive() {
               <div className="p-5 space-y-4">
                 {addContentTab === 'guest' ? (
                   <>
+                    {currentStreamId && (
+                      <div>
+                        <p className="text-xs font-mono text-white/40 uppercase tracking-widest mb-2">Room link (viewers raise a hand here)</p>
+                        <div className="flex gap-2 items-center">
+                          <input value={`${window.location.origin}/streams/${currentStreamId}`} readOnly className="input flex-1 text-xs text-white/60" />
+                          <ShareSheet url={`${window.location.origin}/streams/${currentStreamId}`} title={title || 'Join my live room'} label="Share room" />
+                        </div>
+                      </div>
+                    )}
                     <div>
                       <p className="text-xs font-mono text-white/40 uppercase tracking-widest mb-2">VDO.Ninja Guest Link</p>
                       {vdoGuestUrl ? (

@@ -13,6 +13,7 @@ import { Stream, StreamStats } from '@/types';
 import TipJar from '@/components/TipJar';
 import DirectPayPanel from '@/components/DirectPayPanel';
 import ShareSheet from '@/components/ShareSheet';
+import GuestStagePanel from '@/components/GuestStagePanel';
 import ChatPanel from '@/components/ChatPanel';
 import ParticipantTile, { PanelSlot } from '@/components/ParticipantTile';
 
@@ -39,6 +40,7 @@ export default function StreamView() {
   const [starting, setStarting] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [sideOpen, setSideOpen] = useState(true);
+  const [stageMsg, setStageMsg] = useState<any>(null);
 
   // Paywall
   const [previewElapsed, setPreviewElapsed] = useState(0);
@@ -56,6 +58,7 @@ export default function StreamView() {
 
   const { isConnected, lastMessage } = useWebSocket(id, {
     onMessage: (msg) => {
+      if (msg.type?.startsWith('stage_') || msg.type === 'guest_relay_status') setStageMsg(msg);
       if (msg.type === 'metrics' && msg.streamId === id) {
         setStats((prev) => ({
           ...prev,
@@ -386,6 +389,17 @@ export default function StreamView() {
         {sideOpen && (
           <div className="w-72 xl:w-80 flex-shrink-0 flex flex-col"
                style={{ background: '#11111B', borderLeft: '1px solid rgba(255,255,255,0.08)' }}>
+
+            {/* Raise hand / join stage / guest destinations */}
+            {!isOwner && user && stream.isLive && (
+              <div className="p-4 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+                <GuestStagePanel
+                  streamId={id!}
+                  wsLastMsg={stageMsg}
+                  shareUrl={`${window.location.origin}/streams/${id}`}
+                />
+              </div>
+            )}
 
             {/* Tip jar */}
             {(isTipping || paywallUnlocked) && (

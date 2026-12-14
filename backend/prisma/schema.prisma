@@ -130,6 +130,7 @@ model Stream {
   description          String?
   streamKey            String
   viewKey              String        @default(cuid())
+  allowGuestDestinations Boolean     @default(false)
   destinations         Json          @default("[]")
   status               StreamStatus  @default(IDLE)
   isLive               Boolean       @default(false)
@@ -214,6 +215,7 @@ model StageRequest {
   slotId      String?
   requestedAt DateTime            @default(now())
   resolvedAt  DateTime?
+  relayEnabled Boolean            @default(false)
   stream      Stream              @relation(fields: [streamId], references: [id], onDelete: Cascade)
   user        User?               @relation(fields: [userId],   references: [id], onDelete: SetNull)
 }

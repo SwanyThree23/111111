@@ -5,6 +5,7 @@ import { prisma } from '../server';
 import { authenticateToken, optionalAuth, AuthRequest } from '../middleware/auth';
 import { getOrCreateUserKeys, rotateStreamKey } from '../utils/userKeys';
 import { streamManager } from '../services/stream-manager';
+import { syncGuestRelays } from '../services/guest-relay';
 import { startYouTubeChat, stopYouTubeChat } from '../services/chat-poller';
 import { startTwitchChat, stopTwitchChat } from '../services/twitch-chat';
 import { logger } from '../config/logger';
@@ -265,6 +266,22 @@ router.delete('/:id', authenticateToken, async (req: AuthRequest, res: Response)
     res.json({ message: 'Stream deleted' });
   } catch (err) {
     logger.error('Delete stream error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// PUT /api/streams/:id/guest-destinations — host opt-in for guests broadcasting to their own channels
+router.put('/:id/guest-destinations', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const enabled = req.body?.enabled;
+    if (typeof enabled !== 'boolean') { res.status(400).json({ error: 'enabled must be boolean' }); return; }
+    const stream = await prisma.stream.findFirst({ where: { id: req.params.id, userId: req.user!.id } });
+    if (!stream) { res.status(404).json({ error: 'Stream not found' }); return; }
+    await prisma.stream.update({ where: { id: stream.id }, data: { allowGuestDestinations: enabled } });
+    await syncGuestRelays(stream.id);
+    res.json({ allowGuestDestinations: enabled });
+  } catch (err) {
+    logger.error('Guest destinations toggle error:', err);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

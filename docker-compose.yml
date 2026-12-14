@@ -17,6 +17,16 @@ services:
     ports:
       - "6379:6379"
 
+  nginx-rtmp:
+    build: ./streaming/nginx-rtmp
+    ports:
+      - "1935:1935"   # RTMP ingest (OBS): rtmp://<host>/live + your stream key
+      - "8080:8080"   # HLS: /hls/<viewKey>/index.m3u8
+    environment:
+      BACKEND_URL: http://backend:3001
+      RTMP_HOOK_TOKEN: ${RTMP_HOOK_TOKEN:?set RTMP_HOOK_TOKEN}
+    depends_on: [backend]
+
   backend:
     build: ./backend
     ports:
@@ -24,6 +34,10 @@ services:
     environment:
       DATABASE_URL: postgresql://swanythree:changeme@postgres:5432/livestream
       REDIS_HOST: redis
+      RTMP_HOOK_TOKEN: ${RTMP_HOOK_TOKEN:?set RTMP_HOOK_TOKEN}
+      RTMP_INGEST_URL: rtmp://nginx-rtmp:1935/live
+      RTMP_HLS_URL: rtmp://nginx-rtmp:1935/hls
+      RTMP_STAT_URL: http://nginx-rtmp:8080/stat
     depends_on: [postgres, redis]
 
   frontend:
