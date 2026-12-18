@@ -295,6 +295,10 @@ export function broadcastRoomEvent(roomId: string, event: object): void {
   broadcastRoom(roomId, event);
 }
 
+export function broadcastPoll(streamId: string, poll: object | null): void {
+  broadcast(streamId, { type: 'poll_update', streamId, poll, timestamp: Date.now() });
+}
+
 // ── Alert broadcast ───────────────────────────────────────────────────────
 // alertType: 'tip' | 'follow' | 'guest_join' | 'sub'
 export function broadcastAlert(streamId: string, alertType: string, data: object): void {

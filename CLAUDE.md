@@ -168,6 +168,9 @@ Dark-first. No light mode.
 
 - Loyalty: `GET /api/users/:username/loyalty` (public) ranks the creator's FOLLOWERS (the consent proxy for appearing publicly) by XP over the last 90 days of public ended streams: 10/stream watched (≥30s), 1/chat message (cap 200), 5 per $1 tipped. Shows streaks and badges (Streak 3/5/10, Regular, Veteran, Supporter); never returns money amounts. Scoring in `utils/loyalty.ts`; `LoyaltyBoard` on the profile page. Computed on read, no migration; not season-based, no emotes/forums
 
+### Live polls
+- `Poll` + `PollVote` (migration `20261222_polls`); routes `/api/polls/:streamId`: GET current (public rooms; the open poll, else a pinned closed result), POST start / `/rerun` / `/close` / PUT `/:pollId/pin` (owner or `canProduceStream`), POST `/vote` (signed-in, one vote per poll, changeable while open), GET `/history` (host/producer). One open poll per stream; starting one closes the last and clears the pin. WS `poll_update` carries a full snapshot (counts, winner, newest 8 voters for the avatar stack, no per-voter choices). UI: `PollCard` (viewer), `PollStageBanner` (pinned winner over the video), `PollHostPanel` (StreamView studio + GoLive "Polls" tab; past-poll strip with pin/unpin and re-run)
+
 ### Workspace pages
 - WorkspaceLayout, WorkspaceSwitcher, RoleGate
 - Settings, Onboarding, StreamManager

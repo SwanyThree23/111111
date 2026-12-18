@@ -18,6 +18,7 @@ import embedRoutes from './embed';
 import chatRoutes from './chat';
 import discussionRoutes from './discussion';
 import fanRoutes from './fans';
+import pollRoutes from './polls';
 import rtmpRoutes from './rtmp';
 import { logger } from '../config/logger';
 
@@ -44,6 +45,7 @@ export function setupRoutes(app: Express): void {
   app.use('/api/chat',       chatRoutes);
   app.use('/api/discussion', discussionRoutes);
   app.use('/api/fans',       fanRoutes);
+  app.use('/api/polls',      pollRoutes);
   app.use('/api/rtmp',       rtmpRoutes);
 
   // 404 handler

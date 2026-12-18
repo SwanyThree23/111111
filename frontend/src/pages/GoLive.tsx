@@ -22,6 +22,7 @@ import toast from 'react-hot-toast';
 import ParticipantTile, { PanelSlot } from '@/components/ParticipantTile';
 import StageQueue from '@/components/StageQueue';
 import ResponsiveTabs from '@/components/ResponsiveTabs';
+import PollHostPanel from '@/components/PollHostPanel';
 import GuestDestinationsCard from '@/components/GuestDestinationsCard';
 import GuestCrewPanel from '@/components/GuestCrewPanel';
 import SchedulePanel from '@/components/SchedulePanel';
@@ -125,7 +126,7 @@ export default function GoLive() {
   const [duration, setDuration] = useState(0);
   const [liveStats, setLiveStats] = useState({ viewers: 0, bitrate: 0, fps: 30 });
   const durationRef = useRef<ReturnType<typeof setInterval>>();
-  const [sidebarTab, setSidebarTab] = useState<'chat' | 'queue' | 'crew' | 'schedule' | 'backstage' | 'controls' | 'recordings'>('chat');
+  const [sidebarTab, setSidebarTab] = useState<'chat' | 'queue' | 'crew' | 'schedule' | 'backstage' | 'controls' | 'recordings' | 'polls'>('chat');
 
   // ── Watch Party YouTube slot state ───────────────────────────
   const [ytPlayStates, setYtPlayStates] = useState<Record<string, boolean>>({});
@@ -645,6 +646,7 @@ export default function GoLive() {
                 { id: 'chat', label: 'Chat' },
                 { id: 'queue', label: 'Queue' },
                 { id: 'crew', label: 'Guests' },
+                { id: 'polls', label: 'Polls' },
                 { id: 'schedule', label: 'Schedule' },
                 { id: 'backstage', label: 'Backstage' },
                 { id: 'controls', label: 'Controls' },
@@ -674,6 +676,10 @@ export default function GoLive() {
 
               {sidebarTab === 'crew' && currentStreamId && (
                 <GuestCrewPanel streamId={currentStreamId} wsSend={wsSend} wsLastMsg={wsLastMsg} />
+              )}
+
+              {sidebarTab === 'polls' && currentStreamId && (
+                <PollHostPanel streamId={currentStreamId} wsLastMsg={wsLastMsg} />
               )}
 
               {sidebarTab === 'schedule' && <SchedulePanel />}

@@ -159,6 +159,7 @@ model Stream {
   chatMessages         ChatMessage[]
   comments             StreamComment[]
   viewerSessions       ViewerSession[]
+  polls                Poll[]
   stageRequests        StageRequest[]
   backstageSessions    BackstageSession[]
   tips                 Tip[]
@@ -373,4 +374,32 @@ model ViewerSession {
 
   @@index([streamId, userId])
   @@index([userId])
+}
+
+// Live viewer poll. One OPEN poll per stream at a time; CLOSED polls keep their final split as history.
+model Poll {
+  id        String     @id @default(cuid())
+  streamId  String
+  question  String
+  options   Json       // string[] (2-6)
+  status    String     @default("OPEN") // OPEN | CLOSED
+  pinned    Boolean    @default(false)  // winning result shown on the stage
+  createdAt DateTime   @default(now())
+  closedAt  DateTime?
+  stream    Stream     @relation(fields: [streamId], references: [id], onDelete: Cascade)
+  votes     PollVote[]
+
+  @@index([streamId, createdAt])
+}
+
+model PollVote {
+  id          String   @id @default(cuid())
+  pollId      String
+  userId      String
+  optionIndex Int
+  createdAt   DateTime @default(now())
+  poll        Poll     @relation(fields: [pollId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, userId])
+  @@index([pollId, createdAt])
 }

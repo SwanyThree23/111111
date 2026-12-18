@@ -15,6 +15,8 @@ import DirectPayPanel from '@/components/DirectPayPanel';
 import ShareSheet from '@/components/ShareSheet';
 import GuestStagePanel from '@/components/GuestStagePanel';
 import DiscussionPanel from '@/components/DiscussionPanel';
+import PollCard, { PollStageBanner } from '@/components/PollCard';
+import PollHostPanel from '@/components/PollHostPanel';
 import { useMiniAudio } from '@/context/MiniAudio';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import SlidingTabs from '@/components/SlidingTabs';
@@ -233,7 +235,7 @@ export default function StreamView() {
     <div className="min-h-screen bg-obsidian text-white flex flex-col">
       {/* ── STREAM HEALTH BAR ──────────────────────────────────── */}
       {isLive && (
-        <div className="flex items-center gap-4 px-6 h-9 flex-shrink-0"
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 sm:px-6 py-1.5 min-h-9 flex-shrink-0"
              style={{ background: 'rgba(10,10,20,0.95)', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
           <div className="flex items-center gap-1.5">
             <span className="live-dot" />
@@ -269,6 +271,7 @@ export default function StreamView() {
           <StageQueue streamId={id} onApprove={() => {}} onKick={() => {}} availableSlots={Array.from({ length: 19 }, (_, k) => `slot-${k + 2}`)}
             refreshSignal={stageMsg?.type === 'stage_request_new' ? stageMsg : undefined} />
           <GuestCrewPanel streamId={id} wsSend={sendMessage} wsLastMsg={stageMsg} />
+          <PollHostPanel streamId={id} wsLastMsg={lastMessage} />
           <GuestDestinationsCard streamId={id} wsLastMsg={stageMsg} />
         </div>
       )}
@@ -316,6 +319,8 @@ export default function StreamView() {
           <div className="relative bg-black flex-shrink-0" style={{ aspectRatio: '16/9', maxHeight: '70dvh' }}>
             <video ref={videoRef} className="w-full h-full object-contain" controls={!paywallActive} playsInline />
             <GuestSpotlight wsLastMsg={stageMsg} />
+
+            {id && <PollStageBanner streamId={id} wsLastMsg={lastMessage} />}
 
             {/* Offline overlay */}
             {!isLive && (
@@ -395,7 +400,7 @@ export default function StreamView() {
             </div>
           )}
 
-          {id && <div className="px-3 sm:px-4 pt-3 space-y-3"><LineupStrip streamId={id} wsLastMsg={stageMsg} /><CostreamCards streamId={id} wsLastMsg={stageMsg} /></div>}
+          {id && <div className="px-3 sm:px-4 pt-3 space-y-3"><PollCard streamId={id} wsLastMsg={lastMessage} /><LineupStrip streamId={id} wsLastMsg={stageMsg} /><CostreamCards streamId={id} wsLastMsg={stageMsg} /></div>}
 
           {/* ── LOWER AREA: metrics + stream key (owner only) ──── */}
           <div className="p-3 sm:p-6 space-y-4 flex-1">
