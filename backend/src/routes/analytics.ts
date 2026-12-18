@@ -3,6 +3,7 @@ import { prisma } from '../server';
 import { authenticateToken, AuthRequest } from '../middleware/auth';
 import { streamManager } from '../services/stream-manager';
 import { logger } from '../config/logger';
+import { retentionCurve, nextStreamReturnRate, repeatRate } from '../utils/retention';
 
 const router = Router();
 
@@ -131,6 +132,71 @@ router.get('/trends/viewers', async (req: AuthRequest, res: Response): Promise<v
   } catch (err) {
     logger.error('Viewer trends error:', err);
     res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+
+// GET /api/analytics/retention — how well the creator holds and brings back an audience (last 90 days, own streams).
+// Viewer-level watch sessions are not recorded, so audience retention is the concurrent-viewer curve and
+// "returning" is measured over signed-in chatters and tippers.
+router.get('/retention', async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const userId = req.user!.id;
+    const since = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const streams = await prisma.stream.findMany({
+      where: { userId, startedAt: { gte: since, not: null }, endedAt: { not: null } },
+      orderBy: { startedAt: 'asc' },
+      take: 50,
+      select: { id: true, title: true, startedAt: true, endedAt: true },
+    });
+    const ids = streams.map((s) => s.id);
+    const [stats, chats, tips] = ids.length ? await Promise.all([
+      prisma.streamStats.findMany({ where: { streamId: { in: ids } }, select: { streamId: true, viewers: true, timestamp: true } }),
+      prisma.chatMessage.findMany({ where: { streamId: { in: ids }, userId: { not: null, notIn: [userId] } }, distinct: ['streamId', 'userId'], select: { streamId: true, userId: true } }),
+      prisma.tip.findMany({ where: { toUserId: userId, fromUserId: { not: null }, createdAt: { gte: since } }, select: { fromUserId: true, username: true, amount: true } }),
+    ]) : [[], [], []];
+
+    const perStream = streams.map((st) => {
+      const samples = stats.filter((x) => x.streamId === st.id).map((x) => ({ at: x.timestamp.getTime(), viewers: x.viewers }));
+      const curve = retentionCurve(samples, st.startedAt!.getTime(), st.endedAt!.getTime());
+      const peak = samples.length ? Math.max(...samples.map((x) => x.viewers)) : 0;
+      return {
+        id: st.id, title: st.title, startedAt: st.startedAt, peakViewers: peak, curve,
+        // Share of peak still watching in the final fifth of the broadcast.
+        endRetention: curve ? Math.round((curve.slice(-2).reduce((a, b) => a + b, 0) / 2) * 1000) / 1000 : null,
+      };
+    });
+
+    const audiences = streams.map((st) => new Set(chats.filter((c) => c.streamId === st.id).map((c) => c.userId as string)));
+
+    const byTipper = new Map<string, { username: string; total: number; tips: number }>();
+    for (const t of tips) {
+      const row = byTipper.get(t.fromUserId!) ?? { username: t.username, total: 0, tips: 0 };
+      row.total += t.amount; row.tips += 1; byTipper.set(t.fromUserId!, row);
+    }
+    const tippers = [...byTipper.values()];
+    const totalTipCents = tippers.reduce((a, t) => a + t.total, 0);
+
+    res.json({
+      windowDays: 90,
+      streams: perStream,
+      chatters: {
+        unique: new Set(audiences.flatMap((a) => [...a])).size,
+        repeatRate: repeatRate(audiences),
+        nextStreamReturnRate: nextStreamReturnRate(audiences),
+      },
+      tippers: {
+        unique: tippers.length,
+        repeatRate: tippers.length ? tippers.filter((t) => t.tips >= 2).length / tippers.length : null,
+        avgLifetimeCents: tippers.length ? Math.round(totalTipCents / tippers.length) : null,
+        top: tippers.sort((a, b) => b.total - a.total).slice(0, 5),
+      },
+    });
+    return;
+  } catch (err) {
+    logger.error('Retention analytics error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+    return;
   }
 });
 
