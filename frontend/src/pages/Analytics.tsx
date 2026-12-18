@@ -6,6 +6,7 @@ import {
 import { DollarSign, Users, Radio, TrendingUp, Award } from 'lucide-react';
 import api from '@/utils/api';
 import RetentionPanel from '@/components/RetentionPanel';
+import FansPanel from '@/components/FansPanel';
 import { format, subDays } from 'date-fns';
 
 const CREATOR_SHARE = 0.90;
@@ -237,6 +238,7 @@ export default function Analytics() {
       )}
 
       <RetentionPanel />
+      <FansPanel />
     </div>
   );
 }
