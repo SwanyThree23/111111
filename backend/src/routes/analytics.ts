@@ -150,11 +150,12 @@ router.get('/retention', async (req: AuthRequest, res: Response): Promise<void> 
       select: { id: true, title: true, startedAt: true, endedAt: true },
     });
     const ids = streams.map((s) => s.id);
-    const [stats, chats, tips] = ids.length ? await Promise.all([
+    const [stats, chats, tips, sessions] = ids.length ? await Promise.all([
       prisma.streamStats.findMany({ where: { streamId: { in: ids } }, select: { streamId: true, viewers: true, timestamp: true } }),
       prisma.chatMessage.findMany({ where: { streamId: { in: ids }, userId: { not: null, notIn: [userId] } }, distinct: ['streamId', 'userId'], select: { streamId: true, userId: true } }),
       prisma.tip.findMany({ where: { toUserId: userId, fromUserId: { not: null }, createdAt: { gte: since } }, select: { fromUserId: true, username: true, amount: true } }),
-    ]) : [[], [], []];
+      prisma.viewerSession.findMany({ where: { streamId: { in: ids }, userId: { not: userId }, leftAt: { not: null } }, select: { streamId: true, userId: true, joinedAt: true, leftAt: true } }),
+    ]) : [[], [], [], []];
 
     const perStream = streams.map((st) => {
       const samples = stats.filter((x) => x.streamId === st.id).map((x) => ({ at: x.timestamp.getTime(), viewers: x.viewers }));
@@ -169,6 +170,23 @@ router.get('/retention', async (req: AuthRequest, res: Response): Promise<void> 
 
     const audiences = streams.map((st) => new Set(chats.filter((c) => c.streamId === st.id).map((c) => c.userId as string)));
 
+    // Signed-in viewers: total watch time per (stream, viewer); under 30s is a bounce, not an audience member.
+    const watch = new Map<string, number>();
+    for (const x of sessions) {
+      const k = `${x.streamId}|${x.userId}`;
+      watch.set(k, (watch.get(k) ?? 0) + Math.max(0, (x.leftAt!.getTime() - x.joinedAt.getTime()) / 1000));
+    }
+    const viewerAud = streams.map((st) => new Set(
+      [...watch.entries()].filter(([k, sec]) => k.startsWith(st.id + '|') && sec >= 30).map(([k]) => k.slice(st.id.length + 1)),
+    ));
+    const shares: number[] = [];
+    const secs: number[] = [];
+    for (const st of streams) {
+      const dur = (st.endedAt!.getTime() - st.startedAt!.getTime()) / 1000;
+      for (const [k, sec] of watch) if (k.startsWith(st.id + '|') && sec >= 30) { secs.push(sec); if (dur > 0) shares.push(Math.min(1, sec / dur)); }
+    }
+    const avg = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+
     const byTipper = new Map<string, { username: string; total: number; tips: number }>();
     for (const t of tips) {
       const row = byTipper.get(t.fromUserId!) ?? { username: t.username, total: 0, tips: 0 };
@@ -180,6 +198,13 @@ router.get('/retention', async (req: AuthRequest, res: Response): Promise<void> 
     res.json({
       windowDays: 90,
       streams: perStream,
+      viewers: {
+        unique: new Set(viewerAud.flatMap((a) => [...a])).size,
+        repeatRate: repeatRate(viewerAud),
+        nextStreamReturnRate: nextStreamReturnRate(viewerAud),
+        avgWatchSeconds: avg(secs) === null ? null : Math.round(avg(secs)!),
+        avgWatchShare: avg(shares) === null ? null : Math.round(avg(shares)! * 1000) / 1000,
+      },
       chatters: {
         unique: new Set(audiences.flatMap((a) => [...a])).size,
         repeatRate: repeatRate(audiences),

@@ -162,7 +162,7 @@ Dark-first. No light mode.
 - Real-time viewer count via WebSocket
 - BullMQ metrics worker
 
-- Retention: `GET /api/analytics/retention` (own streams, last 90 days; pure helpers in `utils/retention.ts`) + `RetentionPanel` on the Analytics page. Audience-held curve = concurrent-viewer samples (`StreamStats`) as % of peak per decile. "Returning" = signed-in chatters and tippers (stream owner excluded): repeat rate, next-stream return rate, repeat tippers, avg lifetime per tipper (gross). Anonymous viewers aren't tracked per person (no watch-session model), so there is no true viewer churn/LTV cohort
+- Retention: `GET /api/analytics/retention` (own streams, last 90 days; pure helpers in `utils/retention.ts`) + `RetentionPanel` on the Analytics page. Audience-held curve = concurrent-viewer samples (`StreamStats`) as % of peak per decile. "Returning" = signed-in chatters and tippers (stream owner excluded): repeat rate, next-stream return rate, repeat tippers, avg lifetime per tipper (gross). Signed-in viewers are tracked per person via `ViewerSession` (migration `20261221_viewer_sessions`; opened on WS `subscribe` with a valid JWT, closed on unsubscribe/disconnect/re-subscribe, orphans closed at boot; `services/viewer-sessions.ts`). Viewer stats count people with ≥30s watched in a stream (owner excluded): repeat rate, next-stream return, avg watch time/share. Anonymous viewers are never stored per person
 
 ### Workspace pages
 - WorkspaceLayout, WorkspaceSwitcher, RoleGate
