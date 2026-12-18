@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Send, Languages, Globe } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
 import api from '@/utils/api';
 import { useAuth } from '@/utils/auth';
 import { supabase } from '@/lib/supabase';
@@ -41,6 +42,7 @@ export default function ChatPanel({ roomId, initialMessages = [], enableTranslat
   const [isSending, setIsSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const { user } = useAuth();
+  const { pathname } = useLocation();
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -154,6 +156,15 @@ export default function ChatPanel({ roomId, initialMessages = [], enableTranslat
         </div>
       )}
 
+      {!user ? (
+        <div className="p-3 border-t border-white/10 flex items-center justify-between gap-2">
+          <span className="text-xs font-mono text-white/40">Sign in to join the chat</span>
+          <Link to="/login" state={{ from: pathname }}
+                className="min-h-[44px] px-4 inline-flex items-center rounded-xl bg-burgundy text-white text-xs font-mono">
+            Sign in
+          </Link>
+        </div>
+      ) : (
       <div className="p-3 border-t border-white/10 flex gap-2">
         {enableTranslation && (
           <button
@@ -179,6 +190,7 @@ export default function ChatPanel({ roomId, initialMessages = [], enableTranslat
           <Send className="w-4 h-4 text-white" />
         </button>
       </div>
+      )}
     </div>
   );
 }
