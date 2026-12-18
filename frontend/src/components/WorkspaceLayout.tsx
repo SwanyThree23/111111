@@ -127,6 +127,7 @@ function WorkspaceLayoutInner() {
                 myRole === 'owner' ? 'text-gold' :
                 myRole === 'admin' ? 'text-purple-400' :
                 myRole === 'editor' ? 'text-blue-400' :
+                myRole === 'producer' ? 'text-orange-400' :
                 myRole === 'moderator' ? 'text-green-400' :
                 'text-white/40'
               }`}>

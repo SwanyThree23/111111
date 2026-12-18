@@ -115,7 +115,7 @@ export interface Follow {
   createdAt: string;
 }
 
-export type WorkspaceRole = 'owner' | 'admin' | 'editor' | 'moderator' | 'viewer';
+export type WorkspaceRole = 'owner' | 'admin' | 'editor' | 'producer' | 'moderator' | 'viewer';
 
 export interface Workspace {
   id: string;

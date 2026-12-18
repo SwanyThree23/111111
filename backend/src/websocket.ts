@@ -1,5 +1,6 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import { prisma } from './server';
+import { canProduceStream } from './middleware/workspace';
 import { logger } from './config/logger';
 import jwt from 'jsonwebtoken';
 
@@ -78,7 +79,8 @@ export function setupWebSocket(wss: WebSocketServer): void {
             if (msg.role === 'host' && client.userId) {
               const sid = msg.streamId;
               const uid = client.userId;
-              prisma.stream.findFirst({ where: { id: sid, userId: uid }, select: { id: true } })
+              prisma.stream.findUnique({ where: { id: sid }, select: { userId: true, workspaceId: true } })
+                .then(async (st) => (st && await canProduceStream(uid, st)) ? st : null)
                 .then((owned) => {
                   if (owned && client.streamId === sid && client.userId === uid) {
                     client.role = 'host';

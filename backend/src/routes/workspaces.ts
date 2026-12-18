@@ -143,6 +143,7 @@ router.get('/:slug/members', authenticateToken, async (req: AuthRequest, res: Re
 router.post('/:slug/members/invite', authenticateToken, requireWorkspaceAccess('member.invite'), async (req: AuthRequest, res: Response): Promise<void> => {
   const { email, role = 'viewer' } = req.body;
   if (!email) { res.status(400).json({ error: 'Email required' }); return; }
+  if (!['admin', 'editor', 'producer', 'moderator', 'viewer'].includes(role)) { res.status(400).json({ error: 'Invalid role' }); return; }
 
   const ws = (req as any).workspace;
 
@@ -198,7 +199,7 @@ router.post('/invite/accept', authenticateToken, async (req: AuthRequest, res: R
 // ─── Change member role ───────────────────────────────────────────────────────
 router.patch('/:slug/members/:memberId/role', authenticateToken, requireWorkspaceAccess('member.role_change'), async (req: AuthRequest, res: Response): Promise<void> => {
   const { role } = req.body;
-  const validRoles = ['owner', 'admin', 'editor', 'moderator', 'viewer'];
+  const validRoles = ['owner', 'admin', 'editor', 'producer', 'moderator', 'viewer'];
   if (!validRoles.includes(role)) { res.status(400).json({ error: 'Invalid role' }); return; }
 
   const ws = (req as any).workspace;
