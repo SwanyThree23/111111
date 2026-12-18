@@ -157,6 +157,7 @@ model Stream {
   stats                StreamStats[]
   vdoRoom              VdoRoom?
   chatMessages         ChatMessage[]
+  comments             StreamComment[]
   stageRequests        StageRequest[]
   backstageSessions    BackstageSession[]
   tips                 Tip[]
@@ -343,4 +344,19 @@ model GuestRecording {
 
   @@index([streamId, guestUserId])
   @@index([sessionId])
+}
+
+// Post-stream discussion: one thread per ended stream, optionally anchored to a moment (seconds from start).
+model StreamComment {
+  id            String   @id @default(cuid())
+  streamId      String
+  userId        String
+  username      String
+  body          String
+  offsetSeconds Int?
+  pinned        Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  stream        Stream   @relation(fields: [streamId], references: [id], onDelete: Cascade)
+
+  @@index([streamId, createdAt])
 }

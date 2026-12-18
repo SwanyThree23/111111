@@ -149,6 +149,10 @@ Dark-first. No light mode.
 - Bottom nav: workspace mode has 7 destinations (same RBAC gates as the sidebar). Under 420px it shows 5 slots + a "More" sheet (Team, Settings); wider shows all inline. The bar slides away on scroll-down (`useScrollHide`) and returns on scroll-up/near top/bottom; sets `--tabbar-h` so `MiniAudioPlayer` follows it
 - Discover (below `sm`): sticky single-row search + filters button with an active-filter count badge (category, live-only, non-default sort); filters live in a bottom sheet
 
+### Post-stream discussion
+- `StreamComment` (migration `20261220_stream_discussion`); routes `/api/discussion/:streamId` (GET public rooms via `optionalAuth`; POST auth, only once status is STOPPED, 5/min per user, username server-derived; DELETE author or `canProduceStream`; PUT `/:commentId/pin` owner/producer, one pinned). Optional `offsetSeconds` anchor clamped to stream length. `DiscussionPanel` shows in StreamView sidebar for ended rooms; signed-out visitors get a sign-in prompt
+- NOT built: AI chapters, transcripts, VOD playback seek (anchors are labels only; needs a video vendor)
+
 ### Panel UX
 - Expand/collapse any tile (host hover button) to a full-width row
 - Audio-only room toggle (pre-live and live): camera off, AUDIO badge on tiles
