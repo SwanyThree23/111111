@@ -46,7 +46,7 @@ Dark-first. No light mode.
 - JWT in `Authorization: Bearer` header
 - Middleware: `authenticateToken(req: AuthRequest, res, next)` — sets `req.user`
 - Optional: `optionalAuth` — sets `req.user` if token present, continues either way
-- Workspace roles: `owner | admin | editor | moderator | viewer`
+- Workspace roles: `owner | admin | editor | producer | moderator | viewer`. `producer` has only `stage.produce` (+ update_meta, alerts, analytics/stream view): no start/stop, delete, billing or team. `canProduceStream(userId, stream)` (middleware/workspace.ts) lets the stream owner or a workspace member with `stage.produce` run the stage (queue, approve/remove, order, pin, crew, relays, WS host role). A producer-facing studio UI for someone else's room is not built yet
 - `can(action)` hook from `WorkspaceContext`
 
 ## Security rules (never violate)

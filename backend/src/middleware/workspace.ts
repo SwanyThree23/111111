@@ -16,6 +16,7 @@ export type WorkspaceAction =
   | 'chat.moderate'
   | 'chat.alerts'
   | 'ad.trigger'
+  | 'stage.produce'
   | 'analytics.view'
   | 'stream.view';
 
@@ -24,18 +25,23 @@ const ROLE_PERMISSIONS: Record<string, WorkspaceAction[]> = {
     'workspace.delete', 'workspace.billing',
     'member.invite', 'member.remove', 'member.role_change',
     'stream.create', 'stream.edit', 'stream.delete', 'broadcast.manage',
-    'stream.update_meta', 'chat.moderate', 'chat.alerts', 'ad.trigger',
+    'stream.update_meta', 'chat.moderate', 'chat.alerts', 'ad.trigger', 'stage.produce',
     'analytics.view', 'stream.view',
   ],
   admin: [
     'member.invite', 'member.remove', 'member.role_change',
     'stream.create', 'stream.edit', 'stream.delete', 'broadcast.manage',
-    'stream.update_meta', 'chat.moderate', 'chat.alerts', 'ad.trigger',
+    'stream.update_meta', 'chat.moderate', 'chat.alerts', 'ad.trigger', 'stage.produce',
     'analytics.view', 'stream.view',
   ],
   editor: [
-    'stream.create', 'stream.edit', 'broadcast.manage',
+    'stream.create', 'stream.edit', 'broadcast.manage', 'stage.produce',
     'stream.update_meta', 'analytics.view', 'stream.view',
+  ],
+  // Backstage control only: screen guests, order the stage, mute, queue media, alerts. No start/stop, delete, billing or team access.
+  producer: [
+    'stage.produce', 'stream.update_meta', 'chat.alerts',
+    'analytics.view', 'stream.view',
   ],
   moderator: [
     'stream.update_meta', 'chat.moderate', 'chat.alerts', 'ad.trigger',
@@ -120,4 +126,14 @@ export async function logAudit(
   } catch {
     // audit failures must never break the main flow
   }
+}
+
+// The stream's owner, or a workspace member whose role allows backstage production, may run its stage.
+export async function canProduceStream(
+  userId: string,
+  stream: { userId: string; workspaceId: string | null },
+): Promise<boolean> {
+  if (stream.userId === userId) return true;
+  if (!stream.workspaceId) return false;
+  return hasPermission(userId, stream.workspaceId, 'stage.produce');
 }

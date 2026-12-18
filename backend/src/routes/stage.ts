@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../server';
+import { canProduceStream } from '../middleware/workspace';
 import { authenticateToken, optionalAuth, AuthRequest } from '../middleware/auth';
 import { broadcastAlert, notifyHost, notifyUser, broadcastGuestSpotlight, broadcastStageOrder, getLatencyHistory } from '../websocket';
 import { vdoNinjaService } from '../services/vdo-ninja';
@@ -53,7 +54,7 @@ router.get('/:streamId/queue', authenticateToken, async (req: AuthRequest, res: 
   try {
     const stream = await prisma.stream.findUnique({ where: { id: req.params.streamId } });
     if (!stream) { res.status(404).json({ error: 'Stream not found' }); return; }
-    if (stream.userId !== req.user!.id) { res.status(403).json({ error: 'Forbidden' }); return; }
+    if (!(await canProduceStream(req.user!.id, stream))) { res.status(403).json({ error: 'Forbidden' }); return; }
 
     const queue = await prisma.stageRequest.findMany({
       where: { streamId: req.params.streamId, status: { in: ['pending', 'approved'] } },
@@ -78,10 +79,10 @@ router.patch('/:requestId', authenticateToken, async (req: AuthRequest, res: Res
 
     const request = await prisma.stageRequest.findUnique({
       where: { id: req.params.requestId },
-      include: { stream: { select: { userId: true } } },
+      include: { stream: { select: { userId: true, workspaceId: true } } },
     });
     if (!request) { res.status(404).json({ error: 'Request not found' }); return; }
-    if (request.stream.userId !== req.user!.id) { res.status(403).json({ error: 'Forbidden' }); return; }
+    if (!(await canProduceStream(req.user!.id, request.stream))) { res.status(403).json({ error: 'Forbidden' }); return; }
 
     const updated = await prisma.stageRequest.update({
       where: { id: req.params.requestId },
@@ -181,9 +182,9 @@ router.put('/:streamId/relay', authenticateToken, async (req: AuthRequest, res: 
 router.put('/:streamId/order', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { ids } = z.object({ ids: z.array(z.string()).max(50) }).parse(req.body);
-    const stream = await prisma.stream.findUnique({ where: { id: req.params.streamId }, select: { userId: true } });
+    const stream = await prisma.stream.findUnique({ where: { id: req.params.streamId }, select: { userId: true, workspaceId: true } });
     if (!stream) { res.status(404).json({ error: 'Stream not found' }); return; }
-    if (stream.userId !== req.user!.id) { res.status(403).json({ error: 'Forbidden' }); return; }
+    if (!(await canProduceStream(req.user!.id, stream))) { res.status(403).json({ error: 'Forbidden' }); return; }
     const owned = await prisma.stageRequest.findMany({ where: { streamId: req.params.streamId, id: { in: ids } }, select: { id: true } });
     const ok = new Set(owned.map((o) => o.id));
     await prisma.$transaction(ids.filter((id) => ok.has(id)).map((id, i) => prisma.stageRequest.update({ where: { id }, data: { position: i + 1 } })));
@@ -212,9 +213,9 @@ router.get('/:streamId/costreams', optionalAuth, async (req: AuthRequest, res: R
 router.put('/:streamId/pin', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { requestId, pinned } = z.object({ requestId: z.string(), pinned: z.boolean() }).parse(req.body);
-    const stream = await prisma.stream.findUnique({ where: { id: req.params.streamId }, select: { userId: true } });
+    const stream = await prisma.stream.findUnique({ where: { id: req.params.streamId }, select: { userId: true, workspaceId: true } });
     if (!stream) { res.status(404).json({ error: 'Stream not found' }); return; }
-    if (stream.userId !== req.user!.id) { res.status(403).json({ error: 'Forbidden' }); return; }
+    if (!(await canProduceStream(req.user!.id, stream))) { res.status(403).json({ error: 'Forbidden' }); return; }
     const r = await prisma.stageRequest.updateMany({ where: { id: requestId, streamId: req.params.streamId }, data: { pinned } });
     if (!r.count) { res.status(404).json({ error: 'Request not found' }); return; }
     broadcastStageOrder(req.params.streamId, []);
@@ -250,9 +251,9 @@ router.get('/:streamId/lineup', optionalAuth, async (req: AuthRequest, res: Resp
 // GET /api/stage/:streamId/crew — host: on-stage guests in stage order with relay state, reach and connection latency
 router.get('/:streamId/crew', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const stream = await prisma.stream.findUnique({ where: { id: req.params.streamId }, select: { userId: true, hostFirst: true } });
+    const stream = await prisma.stream.findUnique({ where: { id: req.params.streamId }, select: { userId: true, workspaceId: true, hostFirst: true } });
     if (!stream) { res.status(404).json({ error: 'Stream not found' }); return; }
-    if (stream.userId !== req.user!.id) { res.status(403).json({ error: 'Forbidden' }); return; }
+    if (!(await canProduceStream(req.user!.id, stream))) { res.status(403).json({ error: 'Forbidden' }); return; }
     const rows = await prisma.stageRequest.findMany({
       where: { streamId: req.params.streamId, status: 'approved' },
       orderBy: [{ pinned: 'desc' }, { position: 'asc' }, { requestedAt: 'asc' }],
@@ -283,9 +284,9 @@ router.get('/:streamId/crew', authenticateToken, async (req: AuthRequest, res: R
 // GET /api/stage/:streamId/relays — host-only: who is broadcasting to their own channels (labels only, never URLs/keys)
 router.get('/:streamId/relays', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const stream = await prisma.stream.findUnique({ where: { id: req.params.streamId }, select: { userId: true } });
+    const stream = await prisma.stream.findUnique({ where: { id: req.params.streamId }, select: { userId: true, workspaceId: true } });
     if (!stream) { res.status(404).json({ error: 'Stream not found' }); return; }
-    if (stream.userId !== req.user!.id) { res.status(403).json({ error: 'Forbidden' }); return; }
+    if (!(await canProduceStream(req.user!.id, stream))) { res.status(403).json({ error: 'Forbidden' }); return; }
     const rows = await prisma.stageRequest.findMany({
       where: { streamId: req.params.streamId, status: 'approved', relayEnabled: true },
       include: { user: { select: { id: true, username: true, streamDestinations: { where: { isActive: true }, select: { platform: true } } } } },
@@ -308,11 +309,11 @@ router.delete('/:requestId', authenticateToken, async (req: AuthRequest, res: Re
   try {
     const request = await prisma.stageRequest.findUnique({
       where: { id: req.params.requestId },
-      include: { stream: { select: { userId: true } } },
+      include: { stream: { select: { userId: true, workspaceId: true } } },
     });
     if (!request) { res.status(404).json({ error: 'Request not found' }); return; }
 
-    const isHost  = request.stream.userId === req.user!.id;
+    const isHost  = await canProduceStream(req.user!.id, request.stream);
     const isGuest = request.userId === req.user!.id;
     if (!isHost && !isGuest) { res.status(403).json({ error: 'Forbidden' }); return; }
 

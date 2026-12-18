@@ -9,11 +9,12 @@ const ROLE_COLORS: Record<WorkspaceRole, string> = {
   owner:     'text-gold border-gold/40 bg-gold/10',
   admin:     'text-purple-300 border-purple-400/40 bg-purple-900/20',
   editor:    'text-blue-300 border-blue-400/40 bg-blue-900/20',
+  producer:  'text-orange-300 border-orange-400/40 bg-orange-900/20',
   moderator: 'text-green-300 border-green-400/40 bg-green-900/20',
   viewer:    'text-white/50 border-white/20 bg-white/5',
 };
 
-const ROLES: WorkspaceRole[] = ['owner', 'admin', 'editor', 'moderator', 'viewer'];
+const ROLES: WorkspaceRole[] = ['owner', 'admin', 'editor', 'producer', 'moderator', 'viewer'];
 
 export default function TeamPage() {
   const { workspace, members, myRole, refreshWorkspace } = useWorkspace();

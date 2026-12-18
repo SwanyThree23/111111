@@ -19,7 +19,7 @@ export type WorkspaceAction =
   | 'workspace.delete' | 'workspace.billing'
   | 'member.invite' | 'member.remove' | 'member.role_change'
   | 'stream.create' | 'stream.edit' | 'stream.delete' | 'broadcast.manage'
-  | 'stream.update_meta' | 'chat.moderate' | 'chat.alerts' | 'ad.trigger'
+  | 'stream.update_meta' | 'chat.moderate' | 'chat.alerts' | 'ad.trigger' | 'stage.produce'
   | 'analytics.view' | 'stream.view';
 
 const ROLE_PERMISSIONS: Record<WorkspaceRole, WorkspaceAction[]> = {
@@ -27,16 +27,17 @@ const ROLE_PERMISSIONS: Record<WorkspaceRole, WorkspaceAction[]> = {
     'workspace.delete', 'workspace.billing',
     'member.invite', 'member.remove', 'member.role_change',
     'stream.create', 'stream.edit', 'stream.delete', 'broadcast.manage',
-    'stream.update_meta', 'chat.moderate', 'chat.alerts', 'ad.trigger',
+    'stream.update_meta', 'chat.moderate', 'chat.alerts', 'ad.trigger', 'stage.produce',
     'analytics.view', 'stream.view',
   ],
   admin: [
     'member.invite', 'member.remove', 'member.role_change',
     'stream.create', 'stream.edit', 'stream.delete', 'broadcast.manage',
-    'stream.update_meta', 'chat.moderate', 'chat.alerts', 'ad.trigger',
+    'stream.update_meta', 'chat.moderate', 'chat.alerts', 'ad.trigger', 'stage.produce',
     'analytics.view', 'stream.view',
   ],
-  editor: ['stream.create', 'stream.edit', 'broadcast.manage', 'stream.update_meta', 'analytics.view', 'stream.view'],
+  editor: ['stream.create', 'stream.edit', 'broadcast.manage', 'stage.produce', 'stream.update_meta', 'analytics.view', 'stream.view'],
+  producer: ['stage.produce', 'stream.update_meta', 'chat.alerts', 'analytics.view', 'stream.view'],
   moderator: ['stream.update_meta', 'chat.moderate', 'chat.alerts', 'ad.trigger', 'analytics.view', 'stream.view'],
   viewer: ['analytics.view', 'stream.view'],
 };
