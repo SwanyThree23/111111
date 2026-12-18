@@ -14,6 +14,7 @@ import TipJar from '@/components/TipJar';
 import DirectPayPanel from '@/components/DirectPayPanel';
 import ShareSheet from '@/components/ShareSheet';
 import GuestStagePanel from '@/components/GuestStagePanel';
+import DiscussionPanel from '@/components/DiscussionPanel';
 import { useMiniAudio } from '@/context/MiniAudio';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import SlidingTabs from '@/components/SlidingTabs';
@@ -440,6 +441,9 @@ export default function StreamView() {
         {sideOpen && (
           <div className="w-full lg:w-72 xl:w-80 flex-shrink-0 flex flex-col pb-24 lg:pb-0"
                style={{ background: '#11111B', borderLeft: '1px solid rgba(255,255,255,0.08)', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+
+            {/* Post-stream discussion thread */}
+            {stream.status === 'STOPPED' && id && <DiscussionPanel streamId={id} />}
 
             {/* Raise hand / join stage / guest destinations */}
             {!isOwner && user && stream.isLive && (
