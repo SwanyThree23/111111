@@ -1,3 +1,4 @@
+import LoyaltyBoard from '@/components/LoyaltyBoard';
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
@@ -277,8 +278,10 @@ export default function UserProfile() {
           )}
         </div>
 
-        {/* Sidebar — tip leaderboard */}
-        <div className="space-y-4">
+        {/* Sidebar — loyalty + tip leaderboard */}
+        <div className="space-y-6">
+          {username && <LoyaltyBoard username={username} />}
+          <div className="space-y-4">
           <h2 className="font-display text-xl tracking-wider text-white">TOP SUPPORTERS</h2>
           <div className="card space-y-3">
             {tipLeaderboard.length === 0 ? (
@@ -303,6 +306,7 @@ export default function UserProfile() {
                 </div>
               ))
             )}
+          </div>
           </div>
         </div>
       </div>

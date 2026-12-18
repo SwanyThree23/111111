@@ -1,3 +1,4 @@
+import { xpFor, currentStreak, longestStreak, badgesFor } from '../utils/loyalty';
 import { Router, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../server';
@@ -104,6 +105,52 @@ router.post('/:username/follow', authenticateToken, async (req: AuthRequest, res
 });
 
 // ── Followers / Following lists ───────────────────────────────────────────────
+
+// GET /api/users/:username/loyalty — public community leaderboard for a creator.
+// Only the creator's followers appear (an existing public relationship); points never reveal tip amounts.
+router.get('/:username/loyalty', async (req, res: Response): Promise<void> => {
+  try {
+    const creator = await prisma.user.findUnique({ where: { username: req.params.username }, select: { id: true } });
+    if (!creator) { res.status(404).json({ error: 'User not found' }); return; }
+    const since = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const streams = await prisma.stream.findMany({
+      where: { userId: creator.id, isPublic: true, startedAt: { gte: since, not: null }, endedAt: { not: null } },
+      orderBy: { startedAt: 'asc' }, take: 50, select: { id: true },
+    });
+    const ids = streams.map((s) => s.id);
+    const followers = await prisma.follow.findMany({ where: { followingId: creator.id }, select: { followerId: true }, take: 5000 });
+    const fanIds = followers.map((f) => f.followerId);
+    if (ids.length === 0 || fanIds.length === 0) { res.json({ streams: ids.length, leaders: [] }); return; }
+
+    const [sessions, chats, tips, users] = await Promise.all([
+      prisma.viewerSession.findMany({ where: { streamId: { in: ids }, userId: { in: fanIds }, leftAt: { not: null } }, select: { streamId: true, userId: true, joinedAt: true, leftAt: true } }),
+      prisma.chatMessage.groupBy({ by: ['userId'], where: { streamId: { in: ids }, userId: { in: fanIds } }, _count: { _all: true } }),
+      prisma.tip.groupBy({ by: ['fromUserId'], where: { toUserId: creator.id, fromUserId: { in: fanIds } }, _sum: { amount: true } }),
+      prisma.user.findMany({ where: { id: { in: fanIds } }, select: { id: true, username: true, avatar: true } }),
+    ]);
+    const secs = new Map<string, number>();
+    for (const x of sessions) {
+      const k = `${x.userId}|${x.streamId}`;
+      secs.set(k, (secs.get(k) ?? 0) + Math.max(0, (x.leftAt!.getTime() - x.joinedAt.getTime()) / 1000));
+    }
+    const msgBy = new Map(chats.map((c) => [c.userId as string, c._count._all]));
+    const tipBy = new Map(tips.map((t) => [t.fromUserId as string, t._sum.amount ?? 0]));
+
+    const leaders = users.map((u) => {
+      const flags = ids.map((sid) => (secs.get(`${u.id}|${sid}`) ?? 0) >= 30);
+      const attended = flags.filter(Boolean).length;
+      const tip = tipBy.get(u.id) ?? 0;
+      const streak = currentStreak(flags);
+      return {
+        username: u.username, avatar: u.avatar, attended, streak, bestStreak: longestStreak(flags),
+        xp: xpFor(attended, msgBy.get(u.id) ?? 0, tip), badges: badgesFor(attended, streak, tip > 0),
+      };
+    }).filter((l) => l.xp > 0).sort((a, b) => b.xp - a.xp || b.streak - a.streak).slice(0, 10);
+
+    res.json({ streams: ids.length, leaders });
+    return;
+  } catch { res.status(500).json({ error: 'Failed to load leaderboard' }); return; }
+});
 
 router.get('/:username/followers', optionalAuth, async (req: AuthRequest, res: Response): Promise<void> => {
   try {

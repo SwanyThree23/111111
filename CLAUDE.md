@@ -166,6 +166,8 @@ Dark-first. No light mode.
 
 - Fan CRM (in-app only): `GET /api/fans` segments signed-in viewers/tippers of the last 180 days (rules in `utils/fans.ts`: at_risk > superfan > regular > new > casual; needs `ViewerSession` data) and `POST /api/fans/notify` sends one 140-char in-app notification per 24h per creator to FOLLOWERS in a chosen segment (consent: non-followers are never messaged). `FansPanel` on the Analytics page. No email/SMS, Discord or GoHighLevel sync: those need a provider and stored contact consent
 
+- Loyalty: `GET /api/users/:username/loyalty` (public) ranks the creator's FOLLOWERS (the consent proxy for appearing publicly) by XP over the last 90 days of public ended streams: 10/stream watched (≥30s), 1/chat message (cap 200), 5 per $1 tipped. Shows streaks and badges (Streak 3/5/10, Regular, Veteran, Supporter); never returns money amounts. Scoring in `utils/loyalty.ts`; `LoyaltyBoard` on the profile page. Computed on read, no migration; not season-based, no emotes/forums
+
 ### Workspace pages
 - WorkspaceLayout, WorkspaceSwitcher, RoleGate
 - Settings, Onboarding, StreamManager
