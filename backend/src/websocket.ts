@@ -1,6 +1,7 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import { prisma } from './server';
 import { canProduceStream } from './middleware/workspace';
+import { openViewerSession, closeViewerSession } from './services/viewer-sessions';
 import { logger } from './config/logger';
 import jwt from 'jsonwebtoken';
 
@@ -10,6 +11,8 @@ interface Client {
   roomId?: string;
   userId?: string;
   role?: 'host' | 'guest';  // set when subscribing
+  closed?: boolean;
+  sessionId?: string;       // open ViewerSession row (signed-in viewers only)
   pingSentAt?: number;
   rtt: number[];            // recent connection round-trip samples (ms), oldest first
 }
@@ -65,10 +68,19 @@ export function setupWebSocket(wss: WebSocketServer): void {
             if (client.streamId) { // re-subscribe: drop the previous count
               decrementViewers(client.streamId);
             }
+            closeViewerSession(client.sessionId); client.sessionId = undefined;
             // Identity comes from a verified JWT only. Never trust client userId/role.
             client.userId = verifyToken(msg.token);
             client.role   = 'guest';
             client.streamId = msg.streamId;
+            if (client.userId) {
+              const sid = msg.streamId, uid = client.userId;
+              openViewerSession(sid, uid).then((id) => {
+                // The client may have moved on while the row was being written.
+                if (id && !client.closed && client.streamId === sid && client.userId === uid && !client.sessionId) client.sessionId = id;
+                else if (id) closeViewerSession(id);
+              });
+            }
             const count = incrementViewers(msg.streamId);
             ws.send(JSON.stringify({ type: 'subscribed', streamId: msg.streamId }));
             broadcast(msg.streamId, { type: 'viewer_count', streamId: msg.streamId, count });
@@ -92,6 +104,7 @@ export function setupWebSocket(wss: WebSocketServer): void {
             break;
           }
           case 'unsubscribe': {
+            closeViewerSession(client.sessionId); client.sessionId = undefined;
             if (client.streamId) {
               const count = decrementViewers(client.streamId);
               broadcast(client.streamId, { type: 'viewer_count', streamId: client.streamId, count });
@@ -212,6 +225,8 @@ export function setupWebSocket(wss: WebSocketServer): void {
     });
 
     ws.on('close', () => {
+      client.closed = true;
+      closeViewerSession(client.sessionId); client.sessionId = undefined;
       if (client.streamId) {
         const count = decrementViewers(client.streamId);
         broadcast(client.streamId, { type: 'viewer_count', streamId: client.streamId, count });
@@ -226,6 +241,8 @@ export function setupWebSocket(wss: WebSocketServer): void {
 
     ws.on('error', (err) => {
       logger.error('WebSocket error:', err);
+      client.closed = true;
+      closeViewerSession(client.sessionId); client.sessionId = undefined;
       if (client.streamId) {
         const count = decrementViewers(client.streamId);
         broadcast(client.streamId, { type: 'viewer_count', streamId: client.streamId, count });

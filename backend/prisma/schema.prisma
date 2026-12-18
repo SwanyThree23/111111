@@ -158,6 +158,7 @@ model Stream {
   vdoRoom              VdoRoom?
   chatMessages         ChatMessage[]
   comments             StreamComment[]
+  viewerSessions       ViewerSession[]
   stageRequests        StageRequest[]
   backstageSessions    BackstageSession[]
   tips                 Tip[]
@@ -359,4 +360,17 @@ model StreamComment {
   stream        Stream   @relation(fields: [streamId], references: [id], onDelete: Cascade)
 
   @@index([streamId, createdAt])
+}
+
+// One row per continuous watch by a signed-in viewer (opened on WS subscribe, closed on unsubscribe/disconnect).
+model ViewerSession {
+  id       String    @id @default(cuid())
+  streamId String
+  userId   String
+  joinedAt DateTime  @default(now())
+  leftAt   DateTime?
+  stream   Stream    @relation(fields: [streamId], references: [id], onDelete: Cascade)
+
+  @@index([streamId, userId])
+  @@index([userId])
 }

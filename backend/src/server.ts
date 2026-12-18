@@ -1,3 +1,4 @@
+import { closeOrphanedViewerSessions } from './services/viewer-sessions';
 import 'dotenv/config';
 import express from 'express';
 import http from 'http';
@@ -62,6 +63,7 @@ app.get('/health', (req, res) => {
 setupRoutes(app);
 setupWebSocket(wss);
 startWorkers();
+closeOrphanedViewerSessions();
 streamManager.reconcile().catch((e) => logger.error('Stream reconcile failed', e));
 
 // Start server

@@ -6,11 +6,13 @@ interface StreamRow { id: string; title: string; startedAt: string; peakViewers:
 interface Retention {
   windowDays: number;
   streams: StreamRow[];
+  viewers: { unique: number; repeatRate: number | null; nextStreamReturnRate: number | null; avgWatchSeconds: number | null; avgWatchShare: number | null };
   chatters: { unique: number; repeatRate: number | null; nextStreamReturnRate: number | null };
   tippers: { unique: number; repeatRate: number | null; avgLifetimeCents: number | null; top: { username: string; total: number; tips: number }[] };
 }
 
 const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v * 100)}%`);
+const mins = (s: number | null) => (s === null ? '—' : s < 90 ? `${s}s` : `${Math.round(s / 60)} min`);
 const usd = (c: number | null) => (c === null ? '—' : `$${(c / 100).toFixed(2)}`);
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -47,7 +49,7 @@ export default function RetentionPanel() {
       <div>
         <h2 className="font-display text-xl tracking-wider text-white">RETENTION</h2>
         <p className="text-xs font-mono text-white/40 mt-1">
-          Last {data.windowDays} days. Returning fans are signed-in chatters and tippers; anonymous viewers aren't tracked per person.
+          Last {data.windowDays} days. Per-person numbers cover signed-in viewers only (watched 30s or more); anonymous viewers aren't tracked individually.
         </p>
       </div>
 
@@ -55,6 +57,11 @@ export default function RetentionPanel() {
         <p className="text-sm font-mono text-white/40">Finish a stream to see how well you hold your audience.</p>
       ) : (
         <>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            <Stat label="Viewers back for a 2nd stream" value={pct(data.viewers.repeatRate)} hint={`${data.viewers.unique} signed-in viewers`} />
+            <Stat label="Viewers back for the next stream" value={pct(data.viewers.nextStreamReturnRate)} />
+            <Stat label="Avg watch time" value={mins(data.viewers.avgWatchSeconds)} hint={data.viewers.avgWatchShare === null ? undefined : `${pct(data.viewers.avgWatchShare)} of the show`} />
+          </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
             <Stat label="Chatters back for a 2nd stream" value={pct(data.chatters.repeatRate)} hint={`${data.chatters.unique} unique`} />
             <Stat label="Back for the very next stream" value={pct(data.chatters.nextStreamReturnRate)} />
