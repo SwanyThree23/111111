@@ -1,5 +1,5 @@
 import { useState, FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/utils/auth';
 import { Radio, Eye, EyeOff, Loader } from 'lucide-react';
 
@@ -11,6 +11,7 @@ export default function Login() {
   const [error, setError] = useState('');
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -18,7 +19,8 @@ export default function Login() {
     setIsLoading(true);
     try {
       await login(email, password);
-      navigate('/dashboard');
+      const from = (location.state as { from?: string } | null)?.from;
+      navigate(from && from.startsWith('/') && !from.startsWith('//') ? from : '/dashboard');
     } catch (err: any) {
       setError(err?.message || 'Invalid credentials. Please try again.');
     } finally {
